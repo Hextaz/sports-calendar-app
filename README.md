@@ -210,7 +210,4 @@ Pour toute question ou problème :
 - Consulter la documentation des APIs
 - Vérifier les logs Docker : `docker-compose logs`
 
----
-
-**Version** : 1.0.0  
-**Dernière mise à jour** : $(date +%Y-%m-%d)
+--- 
