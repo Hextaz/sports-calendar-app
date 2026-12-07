@@ -265,6 +265,20 @@ describe('findEvents (filter engine)', () => {
     expect(res.map((e) => e.discipline)).toEqual(['rl', 'f1']);
   });
 
+  it('FLT-10: lists the matching rules of each event in config order', async () => {
+    const rules = [
+      { id: 'kc', participants: ['pandascore:129570'] },
+      { id: 'rlcs', series: ['rl-rlcs'] },
+    ];
+    const res = await findEvents(db, cfg({ rules }), window());
+    const byStatus = (r: typeof res, s: string) => r.find((e) => e.status === s)!.matchedRuleIds;
+    expect(byStatus(res, 'scheduled')).toEqual(['kc', 'rlcs']);
+    expect(byStatus(res, 'tentative')).toEqual(['rlcs']);
+
+    const reversed = await findEvents(db, cfg({ rules: [...rules].reverse() }), window());
+    expect(byStatus(reversed, 'scheduled')).toEqual(['rlcs', 'kc']);
+  });
+
   it('filters by participant country', async () => {
     const res = await findEvents(db, cfg({ rules: [{ id: 'ca', countries: ['CA'] }] }), window());
     expect(res).toHaveLength(1);
@@ -281,6 +295,7 @@ describe('findEvents (filter engine)', () => {
     expect(spoil.find((e) => e.status === 'finished')!.slots.map((s) => s.score)).toEqual(['4', '2']);
     const safe = await findEvents(db, cfg({ antiSpoiler: true, rules: [{ id: 'rl', disciplines: ['rl'] }] }), window());
     expect(safe.find((e) => e.status === 'finished')!.slots.map((s) => s.score)).toEqual([null, null]);
+    expect(safe.find((e) => e.status === 'finished')!.matchedRuleIds).toEqual(['rl']);
   });
 });
 

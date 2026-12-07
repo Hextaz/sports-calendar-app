@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { CalendarViewConfig, EventView } from '@sc/shared';
+import { filterOnlyConfig, type CalendarViewConfig, type EventView } from '@sc/shared';
 
 const props = defineProps<{ config: CalendarViewConfig }>();
 
 const days = ref(21);
 const showPast = ref(false);
-const c = computed(() => encodeConfig(props.config));
+// colours and labels do not change the result: kept out of ?c= so the cache key survives them
+const c = computed(() => encodeConfig(filterOnlyConfig(props.config)));
 
 // rounded to the minute so the URL (and the CDN cache key) stays stable
 function window() {
@@ -34,7 +35,7 @@ const visible = computed(() => (showPast.value ? data.value : data.value.filter(
 
     <UAlert v-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
 
-    <EventList :events="visible" :loading="status === 'pending'" />
+    <EventList :events="visible" :rules="config.rules" :loading="status === 'pending'" />
 
     <div v-if="status !== 'pending' && !visible.length && !error" class="rounded-lg border border-dashed border-default p-8 text-center text-muted">
       Rien de prévu sur cette période pour ces règles.

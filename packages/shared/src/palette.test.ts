@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RULE_PALETTE } from './palette.ts';
+import type { FilterRule } from './contracts/filters.ts';
+import { nextRuleColor, RULE_PALETTE, ruleColor, ruleColorTokens, withExplicitColors } from './palette.ts';
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -35,5 +36,72 @@ describe('RULE_PALETTE', () => {
 
   it('WEB-01: slot text (ink) on its tint keeps a contrast of at least 4.5:1', () => {
     for (const c of RULE_PALETTE) expect(contrast(c.ink, c.tint), c.name).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+const rule = (id: string, color?: string): FilterRule => ({ id, disciplines: ['f1'], includeTbd: true, ...(color ? { color } : {}) });
+
+describe('ruleColorTokens', () => {
+  it('returns the documented tint and ink for a palette colour (case-insensitive)', () => {
+    expect(ruleColorTokens('#2563eb')).toEqual({ base: '#2563EB', tint: '#DBEAFE', ink: '#1E3A8A' });
+  });
+
+  it('WEB-01: free colours keep ink on tint at 4.5:1 or more, from very light to very dark', () => {
+    for (const hex of ['#FFFF99', '#FFFFFF', '#FDE047', '#00FF00', '#808080', '#123456', '#000000', '#FF00FF']) {
+      const t = ruleColorTokens(hex);
+      expect(t.base).toBe(hex.toUpperCase());
+      for (const v of [t.tint, t.ink]) expect(v).toMatch(/^#[0-9A-F]{6}$/);
+      expect(contrast(t.ink, t.tint), hex).toBeGreaterThanOrEqual(4.5);
+      expect(luminance(t.tint), `${hex} tint stays light`).toBeGreaterThan(0.6);
+    }
+  });
+
+  it('keeps the hue of a free colour in its ink (not plain black)', () => {
+    const { ink } = ruleColorTokens('#0EA5E9');
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)) as [number, number, number];
+    expect(b).toBeGreaterThan(r);
+    expect(ink).not.toBe('#000000');
+    expect(g + b).toBeGreaterThan(0);
+  });
+});
+
+describe('ruleColor / nextRuleColor', () => {
+  it('FLT-11: a rule without colour takes the palette colour of its position, deterministically', () => {
+    expect(ruleColor(rule('a'), 0)).toBe('#D97706');
+    expect(ruleColor(rule('b'), 2)).toBe('#2563EB');
+    expect(ruleColor(rule('i'), 8)).toBe('#D97706');
+    expect(ruleColor(rule('b'), 2)).toBe(ruleColor(rule('b'), 2));
+  });
+
+  it('prefers the colour chosen by the user', () => {
+    expect(ruleColor(rule('a', '#123456'), 0)).toBe('#123456');
+  });
+
+  it('proposes the first palette colour not used yet, explicit or positional', () => {
+    expect(nextRuleColor([])).toBe('#D97706');
+    // rule 0 has no colour (positional amber), rule 1 picked blue
+    expect(nextRuleColor([rule('a'), rule('b', '#2563eb')])).toBe('#7C3AED');
+    const all = RULE_PALETTE.map((c, i) => rule(String(i), c.base));
+    expect(nextRuleColor(all)).toBe('#D97706');
+  });
+});
+
+describe('withExplicitColors', () => {
+  it('FLT-11: makes positional colours explicit, so reordering keeps each rule its colour', () => {
+    const explicit = withExplicitColors([rule('a'), rule('b', '#123456'), rule('c')]);
+    expect(explicit.map((r) => r.color)).toEqual(['#D97706', '#123456', '#2563EB']);
+    const reordered = [...explicit].reverse();
+    expect(reordered.map((r, i) => ruleColor(r, i))).toEqual(['#2563EB', '#123456', '#D97706']);
+  });
+
+  it('FLT-11: a stored view without colours shows the same colours before and after the editor opens', () => {
+    const stored = [rule('a'), rule('b'), rule('c')];
+    expect(withExplicitColors(stored).map((r, i) => ruleColor(r, i))).toEqual(stored.map((r, i) => ruleColor(r, i)));
+  });
+
+  it('does not mutate its input', () => {
+    const stored = [rule('a')];
+    withExplicitColors(stored);
+    expect(stored[0]!.color).toBeUndefined();
   });
 });

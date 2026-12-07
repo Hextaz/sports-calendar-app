@@ -62,6 +62,17 @@ export function configToSql(config: CalendarViewConfig): SQL {
   return sql`(${sql.join(config.rules.map(ruleToSql), sql` or `)})`;
 }
 
+/**
+ * Ids of the rules matching the current row, in config order: the first one gives the
+ * event's colour in the app. Evaluated in the same query as the filter (no extra round trip).
+ * Each rule is evaluated twice per returned row (here and in the WHERE, which must stay a plain
+ * OR to use the indexes): bounded by `limit` and the 30 rules max, to measure before optimising.
+ */
+function matchedRulesSql(config: CalendarViewConfig): SQL {
+  const cases = config.rules.map((r) => sql`case when ${ruleToSql(r)} then ${r.id} end`);
+  return sql`array_remove(array[${sql.join(cases, sql`, `)}]::text[], null)`;
+}
+
 export interface FindEventsOptions {
   from: Date;
   to: Date;
@@ -85,6 +96,7 @@ interface EventRow extends Record<string, unknown> {
   end_at: string | Date | null;
   time_tbd: boolean;
   tags: string[];
+  matched_rule_ids: string[];
   streams: EventView['streams'];
   url: string | null;
   venue: string | null;
@@ -122,7 +134,7 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
     select e.id, d.slug as discipline, s.slug as series_slug, s.name as series_name,
            c.source || ':' || c.external_id as competition_ref, c.name as competition_name, c.season as competition_season,
            e.kind, e.title, e.status, e.start_at, e.end_at, e.time_tbd, e.tags, e.streams, e.url, e.venue,
-           e.ics_sequence, e.updated_at
+           e.ics_sequence, e.updated_at, ${matchedRulesSql(config)} as matched_rule_ids
     from events e
     join disciplines d on d.id = e.discipline_id
     join series s on s.id = e.series_id
@@ -181,6 +193,7 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
     endAt: r.end_at ? iso(r.end_at) : null,
     timeTbd: r.time_tbd,
     tags: r.tags ?? [],
+    matchedRuleIds: r.matched_rule_ids,
     slots: slotsByEvent.get(r.id) ?? [],
     streams: r.streams ?? [],
     url: r.url,

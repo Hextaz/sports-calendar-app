@@ -13,23 +13,8 @@ export function newRuleId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-export const DISCIPLINE_COLORS: Record<string, string> = {
-  f1: '#e10600',
-  football: '#16a34a',
-  rugby: '#0ea5e9',
-  biathlon: '#a855f7',
-  lol: '#c89b3c',
-  valorant: '#ff4655',
-  cs2: '#f59e0b',
-  rl: '#3b82f6',
-  cod: '#84cc16',
-  dota2: '#dc2626',
-  r6: '#64748b',
-  ow: '#f97316',
-};
-
-/** Colours offered for a calendar: the rule palette of @sc/shared (docs/design/README.md). */
-export const CALENDAR_COLORS: readonly string[] = RULE_PALETTE.map((c) => c.base);
+/** Colours offered for a rule: the rule palette of @sc/shared (docs/design/README.md). */
+export const RULE_COLORS: readonly string[] = RULE_PALETTE.map((c) => c.base);
 
 export const TAG_LABELS: Record<string, string> = {
   testing: 'Essais hivernaux',

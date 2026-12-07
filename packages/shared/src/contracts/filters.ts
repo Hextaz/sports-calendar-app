@@ -24,6 +24,12 @@ export const FilterRuleSchema = z
     id: z.string().min(1).max(64),
     /** Optional label shown in the UI ("M8 sur CoD"). */
     label: z.string().max(80).optional(),
+    /**
+     * Display colour (#RRGGBB) chosen by the user. Optional: stored views without it
+     * stay valid and get the palette colour of the rule's position (see ruleColor).
+     * The order of the rules is the colour priority of an event matching several rules.
+     */
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     disciplines: z.array(z.enum(DISCIPLINE_SLUGS)).max(20).optional(),
     series: z.array(slug).max(50).optional(),
     competitions: z.array(ref).max(50).optional(),
