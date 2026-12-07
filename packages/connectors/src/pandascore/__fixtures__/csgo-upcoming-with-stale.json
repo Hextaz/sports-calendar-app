@@ -1,0 +1,124 @@
+[
+ {
+  "id": 1819305,
+  "name": "Round 3: LPH vs LK",
+  "begin_at": "2026-11-22T18:00:00Z",
+  "scheduled_at": "2026-11-22T18:00:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 3,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 136786,
+     "name": "LPH Gaming",
+     "acronym": "LPH",
+     "location": "CZ",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/136786/171px_lph_gaming_allmode.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 127837,
+     "name": "los kogutos",
+     "acronym": "LK",
+     "location": "PL",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/127837/201px_los_kogutos_new.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "score": 0,
+    "team_id": 136786
+   },
+   {
+    "score": 0,
+    "team_id": 127837
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": "https://player.kick.com/fiesta_cs",
+    "official": true,
+    "raw_url": "https://kick.com/fiesta_cs"
+   }
+  ],
+  "league": {
+   "id": 5551,
+   "name": "Exort Fiesta",
+   "slug": "cs-go-exort-fiesta"
+  },
+  "serie": {
+   "id": 11214,
+   "full_name": "Season 4 2026",
+   "name": "",
+   "year": 2026
+  },
+  "tournament": {
+   "id": 22477,
+   "name": "Group Stage",
+   "tier": "d",
+   "has_bracket": false
+  }
+ },
+ {
+  "id": 1854544,
+  "name": "Winners match: Noir Verse vs TBD",
+  "begin_at": "2026-12-11T11:30:00Z",
+  "scheduled_at": "2026-12-11T11:30:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 3,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 138812,
+     "name": "Noir Verse",
+     "acronym": null,
+     "location": "UA",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/138812/658px_noir_verse_allmode.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "score": 0,
+    "team_id": 138812
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": "https://player.kick.com/eplcs_en",
+    "official": true,
+    "raw_url": "https://kick.com/eplcs_en"
+   }
+  ],
+  "league": {
+   "id": 4854,
+   "name": "European Pro League",
+   "slug": "cs-go-european-pro-league"
+  },
+  "serie": {
+   "id": 11260,
+   "full_name": "Season 11 2026",
+   "name": "",
+   "year": 2026
+  },
+  "tournament": {
+   "id": 22576,
+   "name": "Group C",
+   "tier": "d",
+   "has_bracket": true
+  }
+ }
+]

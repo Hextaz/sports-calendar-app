@@ -1,0 +1,7 @@
+[
+  { "RaceId": "BT2627SWRLCP03SWSP", "StartTime": "2026-12-18T13:15:00Z", "DisciplineId": "SP", "catId": "SW", "ShortDescription": "Women 7.5 km Sprint", "StatusText": "" },
+  { "RaceId": "BT2627SWRLCP03SMSP", "StartTime": "2026-12-19T11:30:00Z", "DisciplineId": "SP", "catId": "SM", "ShortDescription": "Men 10 km Sprint", "StatusText": "" },
+  { "RaceId": "BT2627SWRLCP03SWPU", "StartTime": "2026-12-20T11:00:00Z", "DisciplineId": "PU", "catId": "SW", "ShortDescription": "Women 10 km Pursuit", "StatusText": "" },
+  { "RaceId": "BT2627SWRLCP03SMMS", "StartTime": "2026-12-20T13:45:00Z", "DisciplineId": "MS", "catId": "SM", "ShortDescription": "Men 15 km Mass Start", "StatusText": "Cancelled" },
+  { "RaceId": "BT2627SWRLCP03MXSR", "StartTime": "2026-12-21T12:00:00Z", "DisciplineId": "SR", "catId": "MX", "ShortDescription": "Single Mixed Relay", "StatusText": "" }
+]

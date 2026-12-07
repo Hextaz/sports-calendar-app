@@ -1,0 +1,138 @@
+[
+ {
+  "id": 1834892,
+  "name": "Decider match: LAT vs GMG",
+  "begin_at": "2026-12-06T23:25:43Z",
+  "scheduled_at": "2026-12-06T23:30:00Z",
+  "end_at": "2026-12-07T00:15:49Z",
+  "status": "finished",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 128027,
+     "name": "Los Angeles Thieves",
+     "acronym": "LAT",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/128027/ezgif_739ed47f52e2588f.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 139666,
+     "name": "Gentle Green",
+     "acronym": "GMG",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/139666/2_vxed_sy.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "score": 3,
+    "team_id": 128027
+   },
+   {
+    "score": 0,
+    "team_id": 139666
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": "https://www.youtube.com/embed/SrA3UQodK9I",
+    "official": true,
+    "raw_url": "https://www.youtube.com/watch?v=SrA3UQodK9I"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22536,
+   "name": "Group D",
+   "tier": "a",
+   "has_bracket": true
+  }
+ },
+ {
+  "id": 1834886,
+  "name": "Decider match: RIYF vs VAN",
+  "begin_at": "2026-12-06T21:46:49Z",
+  "scheduled_at": "2026-12-06T21:45:00Z",
+  "end_at": "2026-12-06T23:10:09Z",
+  "status": "finished",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 137362,
+     "name": "Riyadh Falcons",
+     "acronym": "RIYF",
+     "location": "SA",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/137362/riyadh_falconslogo_square.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 135970,
+     "name": "Vancouver Surge",
+     "acronym": "VAN",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/135970/150px_seattle_surgelogo_square.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "score": 2,
+    "team_id": 137362
+   },
+   {
+    "score": 3,
+    "team_id": 135970
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": "https://www.youtube.com/embed/SrA3UQodK9I",
+    "official": true,
+    "raw_url": "https://www.youtube.com/watch?v=SrA3UQodK9I"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22535,
+   "name": "Group C",
+   "tier": "a",
+   "has_bracket": true
+  }
+ }
+]

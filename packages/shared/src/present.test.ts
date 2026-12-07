@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { CalendarViewConfigSchema, FilterRuleSchema } from './contracts/filters.ts';
+import { applyAntiSpoiler, estimatedEnd, eventSummary, toIcsEvent, type EventView } from './present.ts';
+
+const match: EventView = {
+  id: '00000000-0000-4000-8000-000000000001',
+  discipline: 'cod',
+  series: { slug: 'cod-mw-call-of-duty-league', name: 'Call of Duty League' },
+  competition: { ref: 'pandascore:11239', name: 'Kickoff Classic 2027', season: '2027' },
+  kind: 'match',
+  title: 'Upper bracket quarterfinal 3: TOR vs PAR',
+  status: 'finished',
+  startAt: '2026-12-11T19:00:00Z',
+  endAt: null,
+  timeTbd: false,
+  tags: ['bo5', 'playoffs'],
+  slots: [
+    { slot: 2, participant: { ref: 'pandascore:137632', name: 'Paris Gentle Mates', shortName: 'PAR', countryCode: 'FR', logoUrl: null, organization: 'gentle-mates' }, label: null, score: '3' },
+    { slot: 1, participant: { ref: 'pandascore:137601', name: 'Toronto KOI', shortName: 'TOR', countryCode: 'CA', logoUrl: null, organization: null }, label: null, score: '1' },
+  ],
+  streams: [{ url: 'https://www.youtube.com/@CODLeague/live', main: true }],
+  url: null,
+  venue: null,
+  icsSequence: 3,
+  updatedAt: '2026-12-11T22:00:00Z',
+};
+
+describe('eventSummary', () => {
+  it('orders slots and shows scores', () => {
+    expect(eventSummary(match)).toBe('[CoD] TOR (1) vs PAR (3) · Call of Duty League');
+  });
+
+  it('hides scores in anti-spoiler mode', () => {
+    expect(eventSummary(applyAntiSpoiler(match))).toBe('[CoD] TOR vs PAR · Call of Duty League');
+  });
+
+  it('falls back to labels for unknown participants', () => {
+    const tbd: EventView = { ...match, slots: [{ slot: 1, participant: null, label: null, score: null }, { slot: 2, participant: null, label: 'Winner UB SF1', score: null }] };
+    expect(eventSummary(tbd)).toBe('[CoD] TBD vs Winner UB SF1 · Call of Duty League');
+  });
+});
+
+describe('estimatedEnd', () => {
+  it('scales esport duration with best-of format', () => {
+    const end = estimatedEnd(match);
+    // CoD 30 min * ceil(5 * 0.75) = 120 min
+    expect(end.toISOString()).toBe('2026-12-11T21:00:00.000Z');
+  });
+});
+
+describe('toIcsEvent', () => {
+  it('maps status, uid and stream url', () => {
+    const ics = toIcsEvent({ ...match, status: 'tentative' }, 'cal.example.test');
+    expect(ics.uid).toBe(`${match.id}@cal.example.test`);
+    expect(ics.status).toBe('TENTATIVE');
+    expect(ics.url).toBe('https://www.youtube.com/@CODLeague/live');
+    expect(ics.sequence).toBe(3);
+  });
+});
+
+describe('filter schemas', () => {
+  it('accepts the modular examples', () => {
+    const cfg = CalendarViewConfigSchema.parse({
+      rules: [
+        { id: 'ucl', series: ['football-cl'] },
+        { id: 'm8-rl-cod', organizations: ['gentle-mates'], disciplines: ['rl', 'cod'] },
+        { id: 'biathlon', disciplines: ['biathlon'], excludeTags: ['individual'] },
+        { id: 'f1', disciplines: ['f1'], includeTags: ['qualifying', 'sprint', 'race'] },
+        { id: 'kc-lol', participants: ['pandascore:134078'] },
+      ],
+    });
+    expect(cfg.version).toBe(1);
+    expect(cfg.antiSpoiler).toBe(false);
+    expect(cfg.rules[0]?.includeTbd).toBe(true);
+  });
+
+  it('rejects a rule without any selector', () => {
+    expect(FilterRuleSchema.safeParse({ id: 'x', includeTags: ['race'] }).success).toBe(false);
+  });
+
+  it('rejects malformed refs', () => {
+    expect(FilterRuleSchema.safeParse({ id: 'x', participants: ['137632'] }).success).toBe(false);
+  });
+});

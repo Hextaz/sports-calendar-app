@@ -1,0 +1,70 @@
+[
+ {
+  "id": 1847925,
+  "name": "Round 6: PlayTime vs KONCA",
+  "begin_at": "2026-12-07T10:55:45Z",
+  "scheduled_at": "2026-12-07T11:00:00Z",
+  "end_at": null,
+  "status": "running",
+  "match_type": "best_of",
+  "number_of_games": 3,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 137885,
+     "name": "PlayTime",
+     "acronym": null,
+     "location": "",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/137885/585px_play_time_allmode.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 139547,
+     "name": "DO KONCA",
+     "acronym": "KONCA",
+     "location": "",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/139547/800px_do_konca_allmode.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "team_id": 137885,
+    "score": 0
+   },
+   {
+    "team_id": 139547,
+    "score": 1
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": "https://player.twitch.tv/?channel=esl_dota2storm",
+    "official": true,
+    "raw_url": "https://www.twitch.tv/esl_dota2storm"
+   }
+  ],
+  "league": {
+   "id": 4125,
+   "name": "DreamLeague",
+   "slug": "dreamleague"
+  },
+  "serie": {
+   "id": 11243,
+   "full_name": "Season 30 2026",
+   "name": "",
+   "year": 2026
+  },
+  "tournament": {
+   "id": 22545,
+   "name": "Group Stage",
+   "tier": "s",
+   "has_bracket": false
+  }
+ }
+]

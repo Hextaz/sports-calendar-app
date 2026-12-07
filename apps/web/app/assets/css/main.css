@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+:root {
+  --ui-radius: 0.6rem;
+}
+
+.dark {
+  --ui-bg: #0b0f19;
+  --ui-bg-muted: #111827;
+  --ui-bg-elevated: #151c2c;
+}

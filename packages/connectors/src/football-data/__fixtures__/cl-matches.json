@@ -1,0 +1,82 @@
+{
+ "matches": [
+  {
+   "id": 575413,
+   "utcDate": "2026-12-08T17:45:00Z",
+   "status": "TIMED",
+   "matchday": 6,
+   "stage": "LEAGUE_STAGE",
+   "group": null,
+   "competition": {
+    "id": 2001,
+    "name": "UEFA Champions League",
+    "code": "CL",
+    "type": "CUP"
+   },
+   "season": {
+    "id": 2557,
+    "startDate": "2026-09-08",
+    "endDate": "2027-01-27"
+   },
+   "homeTeam": {
+    "id": 94,
+    "name": "Villarreal CF",
+    "shortName": "Villarreal",
+    "tla": "VIL",
+    "crest": "https://crests.football-data.org/94.png"
+   },
+   "awayTeam": {
+    "id": 10233,
+    "name": "Sabah FK",
+    "shortName": "Sabah FK",
+    "tla": "SAB",
+    "crest": "https://crests.football-data.org/10233.png"
+   },
+   "score": {
+    "fullTime": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "id": 575414,
+   "utcDate": "2026-12-08T17:45:00Z",
+   "status": "TIMED",
+   "matchday": 6,
+   "stage": "LEAGUE_STAGE",
+   "group": null,
+   "competition": {
+    "id": 2001,
+    "name": "UEFA Champions League",
+    "code": "CL",
+    "type": "CUP"
+   },
+   "season": {
+    "id": 2557,
+    "startDate": "2026-09-08",
+    "endDate": "2027-01-27"
+   },
+   "homeTeam": {
+    "id": 5720,
+    "name": "Viking FK",
+    "shortName": "Viking",
+    "tla": "VIK",
+    "crest": "https://crests.football-data.org/5720.png"
+   },
+   "awayTeam": {
+    "id": 675,
+    "name": "Feyenoord Rotterdam",
+    "shortName": "Feyenoord",
+    "tla": "FEY",
+    "crest": "https://crests.football-data.org/675.png"
+   },
+   "score": {
+    "fullTime": {
+     "home": null,
+     "away": null
+    }
+   }
+  }
+ ]
+}
