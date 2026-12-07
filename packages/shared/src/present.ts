@@ -16,6 +16,8 @@ export interface EventView {
   endAt: string | null;
   timeTbd: boolean;
   tags: string[];
+  /** Ids of the view's rules matching this event, in rule order (the first one gives the colour). */
+  matchedRuleIds: string[];
   slots: Array<{
     slot: number;
     participant: {

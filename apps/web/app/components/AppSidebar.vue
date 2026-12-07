@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { describeRule, describeRuleKind } from '@sc/shared';
+import { describeRule, describeRuleKind, ruleColor } from '@sc/shared';
 
 const { calendars, active, ready, save } = useCalendars();
 const { openNew, openEdit, subscribeOpen } = usePanels();
@@ -41,8 +41,8 @@ async function setAntiSpoiler(value: boolean) {
           </div>
 
           <ul class="flex flex-col">
-            <li v-for="r in active.config.rules" :key="r.id" class="flex items-center gap-2.5 py-2">
-              <span class="size-2.5 shrink-0 rounded-full" :style="{ background: active.color ?? CALENDAR_COLORS[0] }" />
+            <li v-for="(r, i) in active.config.rules" :key="r.id" class="flex items-center gap-2.5 py-2">
+              <span class="size-2.5 shrink-0 rounded-full" :style="{ background: ruleColor(r, i) }" />
               <div class="min-w-0 flex-1">
                 <div class="truncate text-sm font-semibold text-highlighted">{{ describeRule(r, names) }}</div>
                 <div class="truncate text-xs text-muted">{{ describeRuleKind(r, names) }}</div>

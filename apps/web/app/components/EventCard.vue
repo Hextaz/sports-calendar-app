@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { getDiscipline, type EventView } from '@sc/shared';
 
-const props = defineProps<{ event: EventView }>();
+/** `rules`: the programme's rules matching this event, in priority order (first = colour). */
+const props = defineProps<{ event: EventView; rules: RuleDisplay[] }>();
 
 const d = computed(() => getDiscipline(props.event.discipline));
-const color = computed(() => DISCIPLINE_COLORS[props.event.discipline] ?? '#6366f1');
+const primary = computed(() => props.rules[0]);
+const others = computed(() => props.rules.slice(1));
+// docs/design/README.md: tint background, ink text, base border at 25 % opacity
+const cardStyle = computed(() => {
+  const t = primary.value?.tokens;
+  return t ? { background: t.tint, color: t.ink, borderColor: `${t.base}40` } : undefined;
+});
 const sortedSlots = computed(() => [...props.event.slots].sort((a, b) => a.slot - b.slot));
 const time = computed(() =>
   props.event.timeTbd
@@ -38,18 +45,32 @@ function slotName(s: EventView['slots'][number]) {
 
 <template>
   <div
-    class="flex gap-3 rounded-lg border border-default bg-default p-3"
-    :class="{ 'opacity-60': event.status === 'finished' }"
+    class="flex gap-3 rounded-lg border p-3"
+    :class="[{ 'opacity-60': event.status === 'finished' }, cardStyle ? '' : 'border-default bg-default']"
+    :style="cardStyle"
   >
-    <div class="w-14 shrink-0 text-sm font-semibold tabular-nums" :class="event.timeTbd ? 'text-muted' : ''">
+    <div class="w-14 shrink-0 text-sm font-semibold tabular-nums">
       {{ time }}
     </div>
 
     <div class="min-w-0 flex-1">
-      <div class="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-        <span class="font-medium" :style="{ color }">{{ d?.shortName ?? event.discipline }}</span>
-        <span>·</span>
+      <div class="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
+        <span v-if="primary" class="font-semibold">{{ primary.label }}</span>
+        <span v-if="primary" aria-hidden="true">·</span>
+        <span class="font-medium">{{ d?.shortName ?? event.discipline }}</span>
+        <span aria-hidden="true">·</span>
         <span class="truncate">{{ event.series.name }}</span>
+        <span v-if="others.length" class="flex items-center gap-1">
+          <span
+            v-for="r in others"
+            :key="r.id"
+            aria-hidden="true"
+            class="size-2 rounded-full ring-1 ring-white"
+            :style="{ background: r.tokens.base }"
+            :title="r.label"
+          />
+          <span class="sr-only">Aussi dans : {{ others.map((r) => r.label).join(', ') }}</span>
+        </span>
         <UBadge v-if="statusBadge" :color="statusBadge.color" variant="subtle" size="sm" :label="statusBadge.label" />
       </div>
 
@@ -63,8 +84,8 @@ function slotName(s: EventView['slots'][number]) {
             class="size-5 rounded-sm object-contain"
             @error="brokenLogos.add(s.participant.logoUrl)"
           />
-          <span v-else class="size-5 rounded-sm bg-muted" />
-          <span class="truncate" :class="{ 'text-muted italic': !s.participant }" :title="s.participant?.name ?? s.label ?? ''">
+          <span v-else class="size-5 rounded-sm bg-current/10" />
+          <span class="truncate" :class="{ italic: !s.participant }" :title="s.participant?.name ?? s.label ?? ''">
             {{ slotName(s) }}
           </span>
           <span v-if="s.score != null" class="ml-auto font-semibold tabular-nums">{{ s.score }}</span>
@@ -72,7 +93,7 @@ function slotName(s: EventView['slots'][number]) {
       </div>
       <div v-else class="font-medium">{{ event.title }}</div>
 
-      <div v-if="event.kind === 'match' && event.title" class="mt-1 truncate text-xs text-muted">{{ event.competition.name }}</div>
+      <div v-if="event.kind === 'match' && event.title" class="mt-1 truncate text-xs">{{ event.competition.name }}</div>
     </div>
 
     <div v-if="stream" class="shrink-0 self-center">

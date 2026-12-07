@@ -14,6 +14,7 @@ const match: EventView = {
   endAt: null,
   timeTbd: false,
   tags: ['bo5', 'playoffs'],
+  matchedRuleIds: ['m8'],
   slots: [
     { slot: 2, participant: { ref: 'pandascore:137632', name: 'Paris Gentle Mates', shortName: 'PAR', countryCode: 'FR', logoUrl: null, organization: 'gentle-mates' }, label: null, score: '3' },
     { slot: 1, participant: { ref: 'pandascore:137601', name: 'Toronto KOI', shortName: 'TOR', countryCode: 'CA', logoUrl: null, organization: null }, label: null, score: '1' },
@@ -76,6 +77,16 @@ describe('filter schemas', () => {
 
   it('rejects a rule without any selector', () => {
     expect(FilterRuleSchema.safeParse({ id: 'x', includeTags: ['race'] }).success).toBe(false);
+  });
+
+  it('FLT-12: accepts a #RRGGBB rule colour and rejects anything else', () => {
+    const base = { id: 'r', disciplines: ['f1'] as const };
+    expect(FilterRuleSchema.parse({ ...base, color: '#D97706' }).color).toBe('#D97706');
+    expect(FilterRuleSchema.parse({ ...base, color: '#a1b2c3' }).color).toBe('#a1b2c3');
+    expect(FilterRuleSchema.parse({ ...base }).color).toBeUndefined();
+    for (const color of ['red', '#fff', '#12345g', 'D97706', '#D97706;background:url(x)', '#D97706 ']) {
+      expect(FilterRuleSchema.safeParse({ ...base, color }).success, color).toBe(false);
+    }
   });
 
   it('rejects malformed refs', () => {

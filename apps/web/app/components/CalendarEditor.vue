@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { describeRule, type CalendarViewConfig, type FilterRule } from '@sc/shared';
+import { describeRule, nextRuleColor, type CalendarViewConfig, type FilterRule } from '@sc/shared';
 import type { LocalCalendar } from '~/composables/useCalendars';
 
 const open = defineModel<boolean>('open', { default: false });
@@ -10,7 +10,8 @@ const { save, remove } = useCalendars();
 const toast = useToast();
 
 const name = ref('');
-const color = ref<string | null>(CALENDAR_COLORS[0]!);
+// saved_views.color: no longer shown (colours belong to rules), kept as stored
+const color = ref<string | null>(null);
 const antiSpoiler = ref(false);
 const rules = ref<FilterRule[]>([]);
 const wizardOpen = ref(false);
@@ -22,16 +23,33 @@ watch(
     if (!isOpen) return;
     const c = props.calendar;
     name.value = c?.name ?? props.preset?.name ?? 'Mon programme';
-    color.value = c?.color ?? CALENDAR_COLORS[0]!;
+    color.value = c?.color ?? null;
     antiSpoiler.value = c?.config.antiSpoiler ?? false;
-    rules.value = structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? []));
+    // positional colours become explicit, so that reordering the rules keeps each one's colour
+    rules.value = withExplicitColors(structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? [])));
     wizardOpen.value = props.addRule ?? false;
   },
   { immediate: true },
 );
 
 function addRule(rule: FilterRule) {
-  rules.value = [...rules.value, rule];
+  rules.value = [...rules.value, { ...rule, color: rule.color ?? nextRuleColor(rules.value) }];
+}
+
+function setColor(index: number, color: string) {
+  rules.value = rules.value.map((r, i) => (i === index ? { ...r, color: color.toUpperCase() } : r));
+}
+
+/** Order of the rules = colour priority of an event matching several of them. */
+function move(index: number, delta: -1 | 1) {
+  const target = index + delta;
+  const a = rules.value[index];
+  const b = rules.value[target];
+  if (!a || !b) return;
+  const next = [...rules.value];
+  next[index] = b;
+  next[target] = a;
+  rules.value = next;
 }
 
 async function submit() {
@@ -70,21 +88,6 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
           <UInput v-model="name" maxlength="80" class="w-full" />
         </UFormField>
 
-        <UFormField label="Couleur">
-          <div class="flex gap-2">
-            <button
-              v-for="c in CALENDAR_COLORS"
-              :key="c"
-              type="button"
-              class="size-7 rounded-full ring-offset-2 ring-offset-(--ui-bg)"
-              :class="{ 'ring-2 ring-(--ui-text)': color === c }"
-              :style="{ background: c }"
-              :aria-label="`Couleur ${c}`"
-              @click="color = c"
-            />
-          </div>
-        </UFormField>
-
         <div>
           <div class="mb-2 flex items-center justify-between">
             <span class="text-sm font-medium">Ce que je suis</span>
@@ -93,8 +96,45 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
           <div v-if="!rules.length" class="rounded-lg border border-dashed border-default p-4 text-center text-sm text-muted">
             Ajoute une organisation, une compétition, une équipe ou une discipline.
           </div>
+          <p v-if="rules.length > 1" class="mb-2 text-xs text-muted">
+            Un match présent dans plusieurs règles prend la couleur de la première de la liste.
+          </p>
           <ul class="flex flex-col gap-2">
-            <li v-for="r in rules" :key="r.id" class="flex items-start gap-2 rounded-lg border border-default p-2.5">
+            <li v-for="(r, i) in rules" :key="r.id" class="flex items-start gap-2 rounded-lg border border-default p-2.5">
+              <UPopover>
+                <button
+                  type="button"
+                  class="mt-0.5 size-5 shrink-0 rounded-full ring-1 ring-black/10"
+                  :style="{ background: r.color }"
+                  :aria-label="`Couleur de « ${describeRule(r, names)} »`"
+                />
+                <template #content>
+                  <div class="flex flex-col gap-3 p-3">
+                    <div class="grid grid-cols-4 gap-2">
+                      <button
+                        v-for="c in RULE_COLORS"
+                        :key="c"
+                        type="button"
+                        class="size-7 rounded-full ring-offset-2 ring-offset-(--ui-bg)"
+                        :class="{ 'ring-2 ring-(--ui-text)': r.color?.toUpperCase() === c }"
+                        :style="{ background: c }"
+                        :aria-label="`Couleur ${c}`"
+                        :aria-pressed="r.color?.toUpperCase() === c"
+                        @click="setColor(i, c)"
+                      />
+                    </div>
+                    <label class="flex items-center gap-2 text-sm">
+                      <input
+                        type="color"
+                        class="size-7 cursor-pointer rounded border border-default bg-transparent"
+                        :value="r.color?.toLowerCase()"
+                        @input="setColor(i, ($event.target as HTMLInputElement).value)"
+                      />
+                      Couleur libre
+                    </label>
+                  </div>
+                </template>
+              </UPopover>
               <div class="min-w-0 flex-1">
                 <div class="truncate text-sm font-medium">{{ describeRule(r, names) }}</div>
                 <div v-if="r.includeTags?.length || r.excludeTags?.length || !r.includeTbd" class="mt-0.5 text-xs text-muted">
@@ -103,6 +143,8 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
                   <span v-if="!r.includeTbd"> · sans matchs « TBD »</span>
                 </div>
               </div>
+              <UButton icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" aria-label="Monter" :disabled="i === 0" @click="move(i, -1)" />
+              <UButton icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" aria-label="Descendre" :disabled="i === rules.length - 1" @click="move(i, 1)" />
               <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" aria-label="Retirer" @click="rules = rules.filter((x) => x.id !== r.id)" />
             </li>
           </ul>

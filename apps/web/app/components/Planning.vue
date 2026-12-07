@@ -34,7 +34,7 @@ const visible = computed(() => (showPast.value ? data.value : data.value.filter(
 
     <UAlert v-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
 
-    <EventList :events="visible" :loading="status === 'pending'" />
+    <EventList :events="visible" :rules="config.rules" :loading="status === 'pending'" />
 
     <div v-if="status !== 'pending' && !visible.length && !error" class="rounded-lg border border-dashed border-default p-8 text-center text-muted">
       Rien de prévu sur cette période pour ces règles.

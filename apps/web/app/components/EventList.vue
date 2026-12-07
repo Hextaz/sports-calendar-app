@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import type { EventView } from '@sc/shared';
+import type { EventView, FilterRule } from '@sc/shared';
 
-const props = defineProps<{ events: EventView[]; loading?: boolean }>();
+const props = defineProps<{ events: EventView[]; rules: FilterRule[]; loading?: boolean }>();
+
+const { data: disciplines } = useDisciplines();
+const displays = computed(() =>
+  ruleDisplays(props.rules, { disciplines: Object.fromEntries((disciplines.value ?? []).map((d) => [d.slug, d.name])) }),
+);
+
+/** Rules matching an event, in rule order: the first gives the colour, the others are shown as dots. */
+function matchedRules(e: EventView): RuleDisplay[] {
+  return [...new Set(e.matchedRuleIds)].flatMap((id) => displays.value.get(id) ?? []);
+}
 
 function dayKey(e: EventView): string {
   const d = new Date(e.startAt);
@@ -52,7 +62,7 @@ const groups = computed(() => {
         <span class="ml-1 font-normal text-muted">({{ g.items.length }})</span>
       </h2>
       <div class="flex flex-col gap-2">
-        <EventCard v-for="e in g.items" :key="e.id" :event="e" />
+        <EventCard v-for="e in g.items" :key="e.id" :event="e" :rules="matchedRules(e)" />
       </div>
     </section>
   </div>
