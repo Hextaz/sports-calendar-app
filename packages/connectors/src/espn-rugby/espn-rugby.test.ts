@@ -31,9 +31,16 @@ describe('espn rugby connector (real snapshots, 2026-12-07)', () => {
     expect(final.slots!.map((s) => s.score)).toEqual(['29', '12']);
   });
 
-  it('covers exactly the fetched months', async () => {
+  it('covers exactly the fetched months, scoped to the configured leagues', async () => {
     const res = await espnRugbyConnector.fetch('hot', ctx);
-    expect(res.coverage).toEqual([{ discipline: 'rugby', from: '2026-12-01T00:00:00.000Z', to: '2026-12-31T23:59:59.000Z' }]);
+    expect(res.coverage).toEqual([
+      {
+        discipline: 'rugby',
+        from: '2026-12-01T00:00:00.000Z',
+        to: '2026-12-31T23:59:59.000Z',
+        seriesSlugs: ['rugby-top14', 'rugby-champions-cup'],
+      },
+    ]);
   });
 
   it('selects leagues by id or slug', () => {

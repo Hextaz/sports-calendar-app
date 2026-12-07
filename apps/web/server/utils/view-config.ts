@@ -1,4 +1,5 @@
 import { CalendarViewConfigSchema, type CalendarViewConfig } from '@sc/shared';
+import { z } from 'zod';
 
 /** Decode the `c` query param: base64url-encoded JSON CalendarViewConfig. */
 export function decodeConfigParam(value: unknown): CalendarViewConfig {
@@ -18,11 +19,13 @@ export function decodeConfigParam(value: unknown): CalendarViewConfig {
   return parsed.data;
 }
 
-export function parseDateParam(value: unknown, fallback: Date): Date {
-  if (typeof value !== 'string' || !value) return fallback;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? fallback : d;
-}
+/** Optional ISO date query param (`from`, `to`...). */
+export const DateParamSchema = z
+  .string()
+  .max(40)
+  .refine((v) => !Number.isNaN(new Date(v).getTime()), 'invalid date')
+  .transform((v) => new Date(v))
+  .optional();
 
 export function appDomain(): string {
   try {

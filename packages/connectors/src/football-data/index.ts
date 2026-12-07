@@ -111,7 +111,7 @@ export function normalizeFootballMatch(m: FdMatch): NormalizedEventInput | null 
     source: 'football-data',
     externalId: String(m.id),
     discipline: 'football',
-    series: { slug: `football-${m.competition.code.toLowerCase()}`, name: m.competition.name },
+    series: { slug: footballSeriesSlug(m.competition.code), name: m.competition.name },
     competition: { externalId: `${m.competition.code}-${m.season.id}`, name: `${m.competition.name} ${season}`, season },
     kind: 'match',
     title: `${home} vs ${away}`,
@@ -122,6 +122,10 @@ export function normalizeFootballMatch(m: FdMatch): NormalizedEventInput | null 
     slots: [slot(1, m.homeTeam, ft?.home), slot(2, m.awayTeam, ft?.away)],
     metadata: { matchday: m.matchday ?? null, stage: m.stage ?? null, group: m.group ?? null },
   };
+}
+
+export function footballSeriesSlug(code: string): string {
+  return `football-${code.toLowerCase()}`;
 }
 
 function ymd(d: Date): string {
@@ -137,6 +141,8 @@ export const footballDataConnector: SportConnector = {
     const headers = { 'X-Auth-Token': ctx.env.FOOTBALL_DATA_TOKEN ?? '' };
     const wanted = (ctx.env.FOOTBALL_DATA_COMPETITIONS?.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)) ?? DEFAULT_COMPETITIONS;
     const wantedSet = new Set(wanted);
+    // Only the wanted competitions are fetched: removal must not touch the others.
+    const seriesSlugs = wanted.map(footballSeriesSlug);
     const events: NormalizedEventInput[] = [];
     const coverage: Coverage[] = [];
     const warnings: string[] = [];
@@ -160,7 +166,7 @@ export const footballDataConnector: SportConnector = {
       const to = addDays(ctx.now, 3);
       const res = MatchesResponseSchema.parse(await ctx.fetchJson(`${BASE}/matches?dateFrom=${ymd(from)}&dateTo=${ymd(to)}`, { headers }));
       ingest(res.matches);
-      coverage.push({ discipline: 'football', from: `${ymd(from)}T00:00:00Z`, to: `${ymd(to)}T00:00:00Z` });
+      coverage.push({ discipline: 'football', from: `${ymd(from)}T00:00:00Z`, to: `${ymd(to)}T00:00:00Z`, seriesSlugs });
       return { events, coverage, warnings };
     }
 
@@ -177,7 +183,7 @@ export const footballDataConnector: SportConnector = {
     }
     if (failures === wanted.length) throw new Error(warnings.join(' | '));
     if (failures === 0) {
-      coverage.push({ discipline: 'football', from: ctx.now.toISOString(), to: addDays(ctx.now, 400).toISOString() });
+      coverage.push({ discipline: 'football', from: ctx.now.toISOString(), to: addDays(ctx.now, 400).toISOString(), seriesSlugs });
     }
     return { events, coverage, warnings };
   },

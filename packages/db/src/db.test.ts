@@ -1,7 +1,7 @@
 import type { CalendarViewConfigInput, NormalizedEventInput } from '@sc/shared';
 import { CalendarViewConfigSchema } from '@sc/shared';
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, DbHandle } from './client.ts';
 import { findEvents } from './queries/events.ts';
 import { listOrganizations, listSeries, searchParticipants } from './queries/catalog.ts';
@@ -158,6 +158,72 @@ describe('upsertEvents', () => {
 
     expect(await purgeCancelled(db, 7)).toBe(0);
     expect(await purgeCancelled(db, -1)).toBe(1);
+  });
+
+  // keep the shared fixture set intact for the filter tests below
+  afterEach(async () => {
+    await db.delete(events).where(inArray(events.externalId, ['session-flaky', 'session-f1-academy', 'session-gone', 'session-off']));
+  });
+
+  const sleepPast = async () => {
+    const at = new Date(Date.now() + 50);
+    await new Promise((r) => setTimeout(r, 60));
+    return at;
+  };
+  const f1Coverage = () => [{ discipline: 'f1' as const, from: new Date(Date.now() - 86400_000).toISOString(), to: future(60) }];
+
+  it('restores an event cancelled by coverage when it comes back unchanged', async () => {
+    const flaky: NormalizedEventInput = { ...f1Race, externalId: 'session-flaky', title: 'Briefly missing', startAt: future(7, 12) };
+    await upsertEvents(db, [flaky], { source: 'openf1', runStartedAt: new Date() });
+
+    const r1 = await upsertEvents(db, [f1Race, f1Practice], { source: 'openf1', runStartedAt: await sleepPast(), coverage: f1Coverage() });
+    expect(r1.cancelled).toBe(1);
+
+    const r2 = await upsertEvents(db, [f1Race, f1Practice, flaky], { source: 'openf1', runStartedAt: await sleepPast(), coverage: f1Coverage() });
+    expect(r2).toMatchObject({ updated: 1, cancelled: 0 });
+    const [row] = await db.select().from(events).where(eq(events.externalId, 'session-flaky'));
+    expect(row!.status).toBe('scheduled');
+    expect(row!.cancelledAt).toBeNull();
+    expect(row!.icsSequence).toBe(2);
+  });
+
+  it('bumps ics_sequence when a participant short name changes', async () => {
+    const before = codMatch({ startAt: future(2, 21) });
+    await upsertEvents(db, [before], { source: 'pandascore', runStartedAt: new Date() });
+    const [prev] = await db.select().from(events).where(eq(events.externalId, '1834897'));
+    const renamed = codMatch({ startAt: future(2, 21), slots: [{ slot: 1, participant: { ...tor, shortName: 'TKOI' } }, { slot: 2, participant: m8cod }] });
+    const r = await upsertEvents(db, [renamed], { source: 'pandascore', runStartedAt: new Date() });
+    expect(r.updated).toBe(1);
+    const [row] = await db.select().from(events).where(eq(events.externalId, '1834897'));
+    expect(row!.icsSequence).toBe(prev!.icsSequence + 1);
+  });
+
+  it('only cancels events of the series listed in a scoped coverage', async () => {
+    const other: NormalizedEventInput = { ...f1Race, externalId: 'session-f1-academy', series: { slug: 'f1-academy', name: 'F1 Academy' }, title: 'Other series', startAt: future(8, 12) };
+    const gone: NormalizedEventInput = { ...f1Race, externalId: 'session-gone', title: 'Gone', startAt: future(8, 14) };
+    await upsertEvents(db, [other, gone], { source: 'openf1', runStartedAt: new Date() });
+
+    const flaky = { ...f1Race, externalId: 'session-flaky', title: 'Briefly missing', startAt: future(7, 12) };
+    const r = await upsertEvents(db, [f1Race, f1Practice, flaky], {
+      source: 'openf1',
+      runStartedAt: await sleepPast(),
+      coverage: f1Coverage().map((c) => ({ ...c, seriesSlugs: ['f1'] })),
+    });
+    expect(r.cancelled).toBe(1);
+    const rows = await db.select().from(events).where(eq(events.source, 'openf1'));
+    expect(rows.find((e) => e.externalId === 'session-gone')!.status).toBe('cancelled');
+    expect(rows.find((e) => e.externalId === 'session-f1-academy')!.status).toBe('scheduled');
+  });
+
+  it('does not purge cancelled events the source still returns', async () => {
+    const off: NormalizedEventInput = { ...f1Race, externalId: 'session-off', title: 'Called off', status: 'cancelled', startAt: future(9, 12) };
+    await upsertEvents(db, [off], { source: 'openf1', runStartedAt: new Date() });
+    const tenDaysAgo = new Date(Date.now() - 10 * 86400_000);
+    await db.update(events).set({ cancelledAt: tenDaysAgo }).where(eq(events.externalId, 'session-off'));
+    expect(await purgeCancelled(db, 7)).toBe(0);
+
+    await db.update(events).set({ lastSeenAt: tenDaysAgo }).where(eq(events.externalId, 'session-off'));
+    expect(await purgeCancelled(db, 7)).toBe(1);
   });
 });
 

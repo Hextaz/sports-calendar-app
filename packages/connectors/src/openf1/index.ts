@@ -1,4 +1,4 @@
-import type { ConnectorResult, NormalizedEventInput, SportConnector } from '@sc/shared';
+import { getDiscipline, type ConnectorResult, type NormalizedEventInput, type SportConnector } from '@sc/shared';
 import { z } from 'zod';
 import { errorMessage, statusFromTimes, toUtc } from '../util.ts';
 
@@ -52,6 +52,10 @@ export function sessionTag(s: Pick<Session, 'session_type' | 'session_name'>, me
 
 const SERIES = { slug: 'f1', name: 'Formula 1' };
 
+/** Fallbacks when OpenF1 has no date_end: a meeting spans a weekend, a session the discipline's default duration. */
+const MEETING_DURATION_MIN = 4 * 24 * 60;
+const SESSION_DURATION_MIN = getDiscipline('f1')?.defaultDurationMin ?? 120;
+
 export function normalizeOpenF1(meetings: Meeting[], sessions: Session[], now: Date): NormalizedEventInput[] {
   const byKey = new Map(meetings.map((m) => [m.meeting_key, m]));
   const out: NormalizedEventInput[] = [];
@@ -68,7 +72,7 @@ export function normalizeOpenF1(meetings: Meeting[], sessions: Session[], now: D
       competition: { externalId: String(m.year), name: `Formula 1 ${m.year}`, season: String(m.year) },
       kind: 'container',
       title: m.meeting_name,
-      status: m.is_cancelled ? 'cancelled' : statusFromTimes(new Date(start), end ? new Date(end) : undefined, now),
+      status: m.is_cancelled ? 'cancelled' : statusFromTimes(new Date(start), end ? new Date(end) : undefined, now, MEETING_DURATION_MIN),
       startAt: start,
       endAt: end,
       tags: /testing/i.test(m.meeting_name) ? ['testing'] : [],
@@ -93,7 +97,7 @@ export function normalizeOpenF1(meetings: Meeting[], sessions: Session[], now: D
       parentExternalId: `meeting-${s.meeting_key}`,
       kind: 'session',
       title: `${meetingName} – ${s.session_name}`,
-      status: cancelled ? 'cancelled' : statusFromTimes(new Date(start), end ? new Date(end) : undefined, now),
+      status: cancelled ? 'cancelled' : statusFromTimes(new Date(start), end ? new Date(end) : undefined, now, SESSION_DURATION_MIN),
       startAt: start,
       endAt: end,
       tags: [sessionTag(s, meetingName)],

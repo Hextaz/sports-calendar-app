@@ -14,5 +14,5 @@ export default defineEventHandler(async (event) => {
   const userId = await currentUserId(event);
   const { view, editToken } = await createView(useDb(), { ...body, userId });
   setResponseStatus(event, 201);
-  return { view, editToken };
+  return { view: { ...view, userId: undefined }, editToken };
 });

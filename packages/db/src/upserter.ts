@@ -40,15 +40,25 @@ export function contentHash(ev: NormalizedEvent): string {
     startAt: new Date(ev.startAt).toISOString(),
     endAt: ev.endAt ? new Date(ev.endAt).toISOString() : null,
     timeTbd: ev.timeTbd,
+    kind: ev.kind,
     tags: [...ev.tags].sort(),
     venue: ev.venue ?? null,
     url: ev.url ?? null,
     streams: ev.streams.map((s) => s.url).sort(),
     slots: [...ev.slots]
       .sort((a, b) => a.slot - b.slot)
-      .map((s) => [s.slot, s.participant?.externalId ?? null, s.participant?.name ?? null, s.label ?? null, s.score ?? null]),
+      .map((s) => [
+        s.slot,
+        s.participant?.externalId ?? null,
+        s.participant?.name ?? null,
+        s.participant?.shortName ?? null,
+        s.label ?? null,
+        s.score ?? null,
+      ]),
     parent: ev.parentExternalId ?? null,
     competition: ev.competition.externalId,
+    competitionName: ev.competition.name,
+    seriesName: ev.series.name,
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 32);
 }
@@ -277,6 +287,14 @@ export async function upsertEvents(db: Db, rawEvents: NormalizedEventInput[], op
       if (to <= from) continue;
       const dId = discId.get(cov.discipline);
       if (dId == null) continue;
+      // Coverage scoped to some series: only those series may lose events.
+      let seriesScope: string[] | undefined;
+      if (cov.seriesSlugs) {
+        if (!cov.seriesSlugs.length) continue;
+        const rows = await t.select({ id: series.id }).from(series).where(inArray(series.slug, cov.seriesSlugs));
+        seriesScope = rows.map((r) => r.id);
+        if (!seriesScope.length) continue;
+      }
       const rows = await t
         .update(events)
         .set({
@@ -284,11 +302,15 @@ export async function upsertEvents(db: Db, rawEvents: NormalizedEventInput[], op
           cancelledAt: now,
           updatedAt: now,
           icsSequence: sql`${events.icsSequence} + 1`,
+          // Forget the hash so an event that comes back unchanged takes the
+          // update path (status restored, cancelled_at cleared, SEQUENCE bumped).
+          contentHash: '',
         })
         .where(
           and(
             eq(events.source, opts.source),
             eq(events.disciplineId, dId),
+            seriesScope ? inArray(events.seriesId, seriesScope) : undefined,
             sql`${events.startAt} >= ${from.toISOString()}::timestamptz`,
             sql`${events.startAt} <= ${to.toISOString()}::timestamptz`,
             inArray(events.status, ['scheduled', 'tentative', 'postponed']),
@@ -305,11 +327,21 @@ export async function upsertEvents(db: Db, rawEvents: NormalizedEventInput[], op
   return result;
 }
 
-/** Hard-delete events cancelled more than `days` ago (calendars had time to sync the cancellation). */
+/**
+ * Hard-delete events cancelled more than `days` ago (calendars had time to sync
+ * the cancellation). Events the source still returns as cancelled are kept:
+ * deleting them would only re-insert them under a new id (new ICS UID).
+ */
 export async function purgeCancelled(db: Db, days = 7): Promise<number> {
   const rows = await db
     .delete(events)
-    .where(and(eq(events.status, 'cancelled'), sql`${events.cancelledAt} < now() - make_interval(days => ${days})`))
+    .where(
+      and(
+        eq(events.status, 'cancelled'),
+        sql`${events.cancelledAt} < now() - make_interval(days => ${days})`,
+        sql`${events.lastSeenAt} < now() - make_interval(days => ${days})`,
+      ),
+    )
     .returning({ id: events.id });
   return rows.length;
 }

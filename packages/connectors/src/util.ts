@@ -31,10 +31,15 @@ export function httpUrl(value: string | null | undefined): string | undefined {
   }
 }
 
-/** Status from a time window when the source gives no explicit status. */
-export function statusFromTimes(start: Date, end: Date | undefined, now: Date): EventStatus {
-  if (end && end <= now) return 'finished';
-  if (start <= now && (!end || end > now)) return 'live';
+/**
+ * Status from a time window when the source gives no explicit status.
+ * Without an end time, the event is assumed to last `fallbackDurationMin`
+ * minutes: otherwise anything that started would stay "live" forever.
+ */
+export function statusFromTimes(start: Date, end: Date | undefined, now: Date, fallbackDurationMin: number): EventStatus {
+  const effectiveEnd = end ?? new Date(start.getTime() + fallbackDurationMin * 60_000);
+  if (effectiveEnd <= now) return 'finished';
+  if (start <= now) return 'live';
   return 'scheduled';
 }
 

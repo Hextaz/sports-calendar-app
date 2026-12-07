@@ -13,7 +13,8 @@ export default defineEventHandler(async (event) => {
   try {
     const view = await updateView(useDb(), getRouterParam(event, 'slug') ?? '', { editToken: editTokenFrom(event), userId: await currentUserId(event) }, body);
     if (!view) throw createError({ statusCode: 404, statusMessage: 'calendar not found' });
-    return view;
+    // never expose the owner's account id (same as GET)
+    return { ...view, userId: undefined };
   } catch (err) {
     if (err instanceof ViewForbiddenError) throw createError({ statusCode: 403, statusMessage: 'not allowed to edit this calendar' });
     throw err;

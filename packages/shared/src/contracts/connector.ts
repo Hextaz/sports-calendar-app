@@ -17,6 +17,12 @@ export interface Coverage {
   discipline: DisciplineSlug;
   from: string;
   to: string;
+  /**
+   * Restrict the slice to these series. Required when the connector fetched
+   * only part of the discipline (e.g. a competition list set by env): without
+   * it, events of every series of the discipline are removal candidates.
+   */
+  seriesSlugs?: string[];
 }
 
 export interface ConnectorResult {

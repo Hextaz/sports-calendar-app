@@ -33,7 +33,8 @@ describe('football-data connector (real snapshots, 2026-12-07)', () => {
     const ctx = fixtureContext({ '/matches?dateFrom=': hot }, now, { FOOTBALL_DATA_TOKEN: 'x', FOOTBALL_DATA_COMPETITIONS: 'SA' });
     const res = await footballDataConnector.fetch('hot', ctx);
     expect(res.events.map((e) => e.series.slug)).toEqual(['football-sa', 'football-sa']);
-    expect(res.coverage[0]).toEqual({ discipline: 'football', from: '2026-12-06T00:00:00Z', to: '2026-12-10T00:00:00Z' });
+    // coverage is scoped to the wanted competitions: the others must not lose events
+    expect(res.coverage[0]).toEqual({ discipline: 'football', from: '2026-12-06T00:00:00Z', to: '2026-12-10T00:00:00Z', seriesSlugs: ['football-sa'] });
   });
 
   it('declares no coverage if one competition fails', async () => {

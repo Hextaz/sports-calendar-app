@@ -117,7 +117,7 @@ docker compose up -d --build        # stack complète (voir README.md)
 * Les `tags` respectent `[a-z0-9_]` et sont des critères de filtre stables (`practice`, `playoffs`, `bo5`…) : renommer un tag casse les vues existantes.
 
 ### 2. Couverture & annulation (le point le plus dangereux)
-* `coverage` ne déclare **que** des tranches récupérées **entièrement**. L'upserter annule (`status='cancelled'`) les événements **futurs** de ces tranches qu'il n'a pas revus. Une couverture déclarée à tort efface des matchs de milliers d'agendas.
+* `coverage` ne déclare **que** des tranches récupérées **entièrement**. L'upserter annule (`status='cancelled'`) les événements **futurs** de ces tranches qu'il n'a pas revus. Une couverture déclarée à tort efface des matchs de milliers d'agendas. Si le connecteur ne récupère qu'une partie de la discipline (liste de compétitions ou de ligues fixée par variable d'environnement), la couverture DOIT être limitée à ces séries via `seriesSlugs`.
 * En cas d'échec partiel (une compétition, une année, une page) : ne pas déclarer la tranche concernée.
 * Jamais de `DELETE` d'événement hors `purgeCancelled` (7 jours après annulation) : les clients ICS doivent voir le `STATUS:CANCELLED`.
 

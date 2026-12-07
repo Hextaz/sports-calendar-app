@@ -20,7 +20,7 @@ async function logout() {
   await clear();
   // keep calendars that were created on this device, drop the mirrored account ones
   const { calendars, activeSlug } = useCalendars();
-  calendars.value = calendars.value.filter((c) => c.editToken);
+  calendars.value = calendars.value.filter((c) => !c.owned);
   activeSlug.value = calendars.value[0]?.slug ?? null;
   localStorage.setItem('sc:calendars:v1', JSON.stringify(calendars.value));
 }

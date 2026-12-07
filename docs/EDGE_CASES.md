@@ -31,10 +31,12 @@ Ce document consigne les **cas limites**, **invariants d'intégrité des donnée
 | **UPS-02** | Horaire d'un match déplacé à la source (même `externalId`). | Mise à jour + `ics_sequence` +1 pour que les agendas remplacent l'événement. | ✅ `db.test.ts › bumps ics_sequence when the start time moves` |
 | **UPS-03** | Un événement du lot est invalide (Zod). | Événement rejeté avec un avertissement, le reste du lot est écrit. | ✅ `db.test.ts › rejects invalid events without failing the batch` |
 | **UPS-04** | Événement futur absent d'une tranche **entièrement** couverte. | Passe en `cancelled` (jamais supprimé) ; les événements **passés** ne sont jamais annulés. | ✅ `db.test.ts › cancels future events missing from a fully covered slice, never past ones` |
-| **UPS-05** | Événement annulé depuis plus de 7 jours. | Purgé par `purgeCancelled` ; avant, il reste servi en `STATUS:CANCELLED`. | ✅ `db.test.ts › cancels future events missing from a fully covered slice, never past ones` |
+| **UPS-05** | Événement annulé depuis plus de 7 jours. | Purgé par `purgeCancelled` ; avant, il reste servi en `STATUS:CANCELLED`. Un événement que la source renvoie encore (annulé à la source, `last_seen_at` récent) n'est **pas** purgé : sinon il serait réinséré avec un nouvel id, donc un nouvel UID ICS. | ✅ `db.test.ts › cancels future events missing from a fully covered slice, never past ones`, `› does not purge cancelled events the source still returns` |
 | **UPS-06** | Participant d'une organisation curatée (Gentle Mates, Karmine Corp, Vitality). | `organization_id` renseigné après chaque synchro (`applyOrganizationMap`). | ✅ `db.test.ts › links curated organizations to participants` |
 | **UPS-07** | Événement enfant (séance F1) reçu avant ou avec son parent (week-end). | Lien `parent_event_id` résolu via `parentExternalId` dans le même run. | 🛡️ résolution dans `upsertEvents`, sans test dédié |
-| **UPS-08** | Événement annulé puis réapparu à la source. | Repasse au statut de la source, `cancelled_at` effacé, `ics_sequence` +1. | 🛡️ `contentHash` inclut le statut, sans test dédié |
+| **UPS-08** | Événement annulé par la couverture puis réapparu à la source, même inchangé. | Repasse au statut de la source, `cancelled_at` effacé, `ics_sequence` +1 (l'annulation par couverture vide `content_hash`). | ✅ `db.test.ts › restores an event cancelled by coverage when it comes back unchanged` |
+| **UPS-10** | Changement d'un champ visible dans l'agenda autre que l'horaire (`shortName` d'un participant, nom de série ou de compétition, `kind`). | `contentHash` change, `ics_sequence` +1. | ✅ `db.test.ts › bumps ics_sequence when a participant short name changes` |
+| **UPS-11** | Couverture limitée à certaines séries (`Coverage.seriesSlugs`). | Seuls les événements de ces séries peuvent être annulés ; les autres séries de la discipline ne sont pas touchées. | ✅ `db.test.ts › only cancels events of the series listed in a scoped coverage` |
 | **UPS-09** | Deux synchros concurrentes de la même source. | Le worker exécute les runs séquentiellement (une seule boucle `tick`). Un second worker n'est pas supporté. | 🛡️ boucle unique dans `apps/worker/src/main.ts` |
 
 ## 2. 🔌 Connecteurs (`packages/connectors/src/*`)
@@ -49,12 +51,13 @@ Ce document consigne les **cas limites**, **invariants d'intégrité des donnée
 | **CON-06** | PandaScore | Un jeu en échec. | Couverture seulement pour les jeux récupérés entièrement. | ✅ `pandascore.test.ts › declares coverage only for games fetched completely` |
 | **CON-07** | PandaScore | Tous les jeux en échec. | Le run échoue (backoff + alerte). | ✅ `pandascore.test.ts › fails the run when every game fails` |
 | **CON-08** | football-data | `SCHEDULED` (minuit UTC fictif) vs `TIMED`. | `SCHEDULED` ⇒ `timeTbd: true` ; `TIMED` ⇒ heure confirmée. | ✅ `football-data.test.ts › maps TIMED to a confirmed time and SCHEDULED to "time TBD"` |
-| **CON-09** | football-data | Une compétition en échec (fenêtre froide). | Aucune couverture `football` pour ce run. | ✅ `football-data.test.ts › declares no coverage if one competition fails` |
-| **CON-10** | football-data | Fenêtre chaude. | Une seule requête `/v4/matches`, filtrée sur les compétitions voulues. | ✅ `football-data.test.ts › hot window uses one multi-competition request and filters wanted competitions` |
+| **CON-09** | football-data | Une compétition en échec (fenêtre froide). | Aucune couverture `football` pour ce run. Sinon, la couverture est limitée aux compétitions voulues (`FOOTBALL_DATA_COMPETITIONS`). | ✅ `football-data.test.ts › declares no coverage if one competition fails` |
+| **CON-10** | football-data | Fenêtre chaude. | Une seule requête `/v4/matches`, filtrée sur les compétitions voulues ; couverture limitée à leurs séries. | ✅ `football-data.test.ts › hot window uses one multi-competition request and filters wanted competitions` |
 | **CON-11** | ESPN rugby | Score « 0 » envoyé pour un match à venir. | Score ignoré tant que le match n'est pas `live`/`finished`. | ✅ `espn-rugby.test.ts › ignores the "0" placeholder score ESPN sends for scheduled matches` |
-| **CON-12** | ESPN rugby | Couverture mensuelle. | Couvre exactement les mois récupérés. | ✅ `espn-rugby.test.ts › covers exactly the fetched months` |
+| **CON-12** | ESPN rugby | Couverture mensuelle. | Couvre exactement les mois récupérés, limitée aux ligues de `ESPN_RUGBY_LEAGUES`. | ✅ `espn-rugby.test.ts › covers exactly the fetched months, scoped to the configured leagues` |
 | **CON-13** | ESPN rugby | `timeValid: false`. | `timeTbd: true`. | 🛡️ mappé dans le connecteur, sans test dédié |
 | **CON-14** | IBU | `IBU_ENABLED` absent. | Connecteur inactif, avertissement explicite. | ✅ `ibu.test.ts › is disabled unless IBU_ENABLED=true` |
+| **CON-16** | IBU, OpenF1 | Événement commencé sans heure de fin (`date_end` absent). | Fin estimée (durée par défaut de la discipline, 4 jours pour un week-end F1) : passe en `finished` au lieu de rester `live`. | ✅ `util.test.ts › falls back to an estimated end, so a started event does not stay live forever` |
 | **CON-15** | Tous | 429 / 5xx avec `Retry-After`. | Retry borné par `createFetchJson`, intervalle minimal par hôte. | 🛡️ `packages/connectors/src/http.ts`, sans test |
 
 ## 3. 📅 Flux ICS (`packages/shared/src/ics/generate.ts`, `apps/web/server/routes/ics/`)
@@ -91,6 +94,7 @@ Ce document consigne les **cas limites**, **invariants d'intégrité des donnée
 | **SCH-03** | Échecs répétés. | Backoff exponentiel plafonné à 1 h. | ✅ `worker.test.ts › backs off exponentially up to an hour`, `› respects the hot interval and failure backoff` |
 | **SCH-04** | N échecs consécutifs. | Une seule alerte Discord au seuil. | ✅ `worker.test.ts › upserts, logs, and alerts once after N consecutive failures` |
 | **SCH-05** | Variable requise absente (token). | Connecteur désactivé et signalé au démarrage. | 🛡️ `missingEnv` dans `apps/worker/src/sync.ts` |
+| **SCH-06** | Écriture de `sync_logs` en échec après un upsert réussi. | Le run reste un succès (pas de backoff ni d'alerte), l'erreur est journalisée. | 🛡️ `writeSyncLog` hors du `try` dans `apps/worker/src/sync.ts` |
 
 ## 6. 🔒 Vues, comptes & sécurité (`packages/db/src/views.ts`, `apps/web/server/`)
 
@@ -101,7 +105,10 @@ Ce document consigne les **cas limites**, **invariants d'intégrité des donnée
 | **SEC-03** | Jeton d'édition. | Stocké hashé (SHA-256), comparé en temps constant, renvoyé uniquement à la création. | 🛡️ `hashToken` / `tokenMatches`, sans test du stockage |
 | **SEC-04** | Rattachement à un compte (`claimViews`). | Seulement avec le bon jeton, jamais une vue d'un autre compte. | ✅ partiel `db.test.ts › creates, protects and claims a view` (le refus « vue d'un autre compte » n'est pas testé) |
 | **SEC-05** | Même identité OAuth reconnectée. | Même utilisateur (lien `provider + provider_user_id`). | ✅ `db.test.ts › creates, protects and claims a view` |
-| **SEC-06** | Paramètre `?c=` invalide ou trop long. | `400`, rien n'est exécuté. | 🛡️ `decodeConfigParam` (limite 8000, Zod) |
+| **SEC-06** | Paramètre `?c=` invalide ou trop long, ou autre paramètre de requête / en-tête `x-edit-token` invalide. | `400`, rien n'est exécuté. | 🛡️ schémas Zod (`getValidatedQuery`, `decodeConfigParam`, `editTokenFrom`) |
 | **SEC-07** | Fenêtre `/api/events` trop large. | Bornée à 120 jours, `limit` 1500. | 🛡️ `server/api/events.get.ts` |
 | **SEC-08** | Routes HTTP `PUT`/`DELETE /api/views/:slug`, `GET /api/me/*`. | `403` sans jeton ni session propriétaire ; `401` sans session. | ⚠️ aucun test HTTP automatisé (vérifié manuellement) |
 | **SEC-09** | Création massive de vues anonymes. | Limite de débit. | ⚠️ aucune limite (à placer au reverse proxy ou dans l'app) |
+| **SEC-10** | Réponse de `POST /api/views` ou `PUT /api/views/:slug`. | `userId` du propriétaire jamais renvoyé (comme le `GET`). | 🛡️ `server/api/views/*.ts`, sans test HTTP |
+| **SEC-11** | Connexion alors que le rattachement (`/api/me/claim`) échoue ou est refusé. | Les calendriers anonymes non rattachés restent sur l'appareil avec leur jeton d'édition. | 🛡️ `syncWithAccount` dans `useCalendars.ts`, sans test |
+| **SEC-12** | Déconnexion sur un appareil partagé. | Les calendriers du compte (`owned`) sont retirés de l'appareil ; aucun jeton d'édition n'est stocké pour un calendrier créé connecté. | 🛡️ `AppHeader.vue` / `useCalendars.ts`, sans test |

@@ -1,4 +1,4 @@
-import type { ConnectorResult, Coverage, NormalizedEventInput, SportConnector } from '@sc/shared';
+import { getDiscipline, type ConnectorResult, type Coverage, type NormalizedEventInput, type SportConnector } from '@sc/shared';
 import { z } from 'zod';
 import { errorMessage, statusFromTimes, toUtc } from '../util.ts';
 
@@ -108,7 +108,7 @@ export function normalizeRace(race: IbuRace, ev: IbuEvent, seasonId: string, now
     parentExternalId: ev.EventId,
     kind: 'race',
     title: `${place} – ${label}`,
-    status: cancelled ? 'cancelled' : statusFromTimes(new Date(start), undefined, now),
+    status: cancelled ? 'cancelled' : statusFromTimes(new Date(start), undefined, now, RACE_DURATION_MIN),
     startAt: start,
     tags: [...new Set(tags)],
     url: `https://www.biathlonworld.com/`,
@@ -116,6 +116,9 @@ export function normalizeRace(race: IbuRace, ev: IbuEvent, seasonId: string, now
     metadata: { disciplineCode: code || null, category: race.catId ?? race.CatId ?? null, statusText: race.StatusText ?? null },
   };
 }
+
+/** IBU gives no end time: assume a race lasts the discipline's default duration. */
+const RACE_DURATION_MIN = getDiscipline('biathlon')?.defaultDurationMin ?? 90;
 
 export const ibuConnector: SportConnector = {
   id: 'ibu',

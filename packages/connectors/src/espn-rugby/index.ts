@@ -168,7 +168,15 @@ export const espnRugbyConnector: SportConnector = {
 
     const coverage: Coverage[] =
       failures === 0 && months.length
-        ? [{ discipline: 'rugby', from: months[0]!.toISOString(), to: new Date(monthStart(months[months.length - 1]!, 1).getTime() - 1000).toISOString() }]
+        ? [
+            {
+              discipline: 'rugby',
+              from: months[0]!.toISOString(),
+              to: new Date(monthStart(months[months.length - 1]!, 1).getTime() - 1000).toISOString(),
+              // Only the configured leagues were fetched.
+              seriesSlugs: leagues.map((l) => l.slug),
+            },
+          ]
         : [];
     return { events, coverage, warnings };
   },

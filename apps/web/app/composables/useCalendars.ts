@@ -72,7 +72,8 @@ export function useCalendars() {
       method: 'POST',
       body: { name: input.name, color: input.color, config: input.config },
     });
-    const created: LocalCalendar = { ...res.view, editToken: res.editToken, owned: loggedIn.value };
+    // a logged-in user's calendar belongs to the account: no edit token on the device
+    const created: LocalCalendar = loggedIn.value ? { ...res.view, owned: true } : { ...res.view, editToken: res.editToken, owned: false };
     calendars.value = [...calendars.value, created];
     activeSlug.value = created.slug;
     persist();
@@ -104,11 +105,19 @@ export function useCalendars() {
   async function syncWithAccount() {
     if (!loggedIn.value) return;
     const claimable = calendars.value.filter((c) => c.editToken).map((c) => ({ slug: c.slug, editToken: c.editToken! }));
-    if (claimable.length) await $fetch('/api/me/claim', { method: 'POST', body: { items: claimable } }).catch(() => {});
+    if (claimable.length) {
+      await $fetch('/api/me/claim', { method: 'POST', body: { items: claimable } }).catch((err) => {
+        // not fatal: unclaimed calendars stay local with their edit token, retried next login
+        console.warn('claiming local calendars failed', err);
+      });
+    }
     const views = await $fetch<ServerView[]>('/api/me/views');
     const tokens = new Map(calendars.value.map((c) => [c.slug, c.editToken]));
     const owned = views.map<LocalCalendar>((v) => ({ ...v, editToken: tokens.get(v.slug), owned: true }));
-    const others = calendars.value.filter((c) => !views.some((v) => v.slug === c.slug) && !c.editToken);
+    // Keep every local calendar the account did not take over (failed or refused claim):
+    // dropping one with an edit token would lose it for good. Account calendars missing
+    // from the list were deleted elsewhere and go away.
+    const others = calendars.value.filter((c) => !views.some((v) => v.slug === c.slug) && !c.owned);
     calendars.value = [...owned, ...others];
     if (!calendars.value.some((c) => c.slug === activeSlug.value)) activeSlug.value = calendars.value[0]?.slug ?? null;
     persist();
