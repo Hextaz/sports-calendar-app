@@ -60,7 +60,7 @@ async function submit() {
     const saved = await save({ slug: props.calendar?.slug, name: name.value.trim() || 'Mon programme', color: color.value, config });
     emit('saved', saved);
     open.value = false;
-    toast.add({ title: 'Calendrier enregistré', icon: 'i-lucide-check', color: 'success' });
+    toast.add({ title: 'Programme enregistré', icon: 'i-lucide-check', color: 'success' });
   } catch (err: unknown) {
     const message = (err as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Erreur inconnue';
     toast.add({ title: "Impossible d'enregistrer", description: message, color: 'error' });
@@ -81,7 +81,7 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
 </script>
 
 <template>
-  <USlideover v-model:open="open" :title="calendar ? 'Modifier le calendrier' : 'Nouveau calendrier'" :ui="{ content: 'max-w-lg' }">
+  <USlideover v-model:open="open" :title="calendar ? 'Modifier mon programme' : 'Mon programme'" :ui="{ content: 'max-w-lg' }">
     <template #body>
       <div class="flex flex-col gap-5">
         <UFormField label="Nom">

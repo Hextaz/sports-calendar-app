@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { CalendarViewConfigSchema, type CalendarViewConfig, type CalendarViewConfigInput } from '@sc/shared';
+import { CalendarViewConfigSchema, planMerge, type CalendarViewConfig, type CalendarViewConfigInput, type MergePlan } from '@sc/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from './client.ts';
 import { savedViews, userIdentities, users } from './schema.ts';
@@ -35,6 +35,8 @@ export interface ViewRecord {
   color: string | null;
   config: CalendarViewConfig;
   userId: string | null;
+  /** Merged into the programme (#10): still served, listed under « Anciens flux ». */
+  legacy: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,6 +50,7 @@ function toRecord(row: Row): ViewRecord {
     color: row.color,
     config: CalendarViewConfigSchema.parse(row.config),
     userId: row.userId,
+    legacy: row.legacy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -91,8 +94,9 @@ export interface Actor {
   userId?: string | null;
 }
 
-async function authorize(db: Db, slug: string, actor: Actor): Promise<Row | null> {
-  const [row] = await db.select().from(savedViews).where(eq(savedViews.slug, slug)).limit(1);
+async function authorize(db: Db, slug: string, actor: Actor, opts: { lock?: boolean } = {}): Promise<Row | null> {
+  const query = db.select().from(savedViews).where(eq(savedViews.slug, slug)).limit(1);
+  const [row] = opts.lock ? await query.for('update') : await query;
   if (!row) return null;
   const isOwner = actor.userId != null && row.userId === actor.userId;
   if (isOwner || tokenMatches(actor.editToken, row.editTokenHash)) return row;
@@ -102,6 +106,13 @@ async function authorize(db: Db, slug: string, actor: Actor): Promise<Row | null
 export class ViewForbiddenError extends Error {
   constructor() {
     super('forbidden');
+  }
+}
+
+/** The request is based on a stale state (e.g. keeping a calendar already merged into another programme). */
+export class ViewConflictError extends Error {
+  constructor(message = 'conflict') {
+    super(message);
   }
 }
 
@@ -152,6 +163,71 @@ export async function claimViews(db: Db, userId: string, items: Array<{ slug: st
     claimed.push(row.slug);
   }
   return claimed;
+}
+
+export interface MergeResult extends Pick<MergePlan, 'overflow' | 'alreadyPresent'> {
+  /** The programme, same slug (its /ics/<slug>.ics URL does not change). */
+  view: ViewRecord;
+  /** Calendars turned into legacy feeds. */
+  legacy: string[];
+  /** Calendars not merged, so that a device with a stale list can catch up (drop or flag them). */
+  skipped: Array<{ slug: string; reason: 'missing' | 'legacy' }>;
+}
+
+/**
+ * Merge calendars into one programme (#10), atomically: every calendar is proved
+ * by its edit token or owned by the session (SEC-13), else nothing changes. The
+ * others keep their rules and stay served, flagged `legacy`; rules beyond the
+ * 30-rule cap are reported, never dropped (SEC-14). Calendars already gone or
+ * already legacy are skipped and reported. Keeping a legacy calendar is refused
+ * (ViewConflictError): it would move the programme to another URL. Returns null
+ * if the kept calendar does not exist.
+ */
+export async function mergeViews(
+  db: Db,
+  input: { userId?: string | null; keep: { slug: string; editToken?: string | null }; others: Array<{ slug: string; editToken?: string | null }> },
+): Promise<MergeResult | null> {
+  const refs = [input.keep, ...input.others.slice(0, 50)];
+  const tokens = new Map<string, string | null | undefined>();
+  for (const ref of refs) if (!tokens.has(ref.slug)) tokens.set(ref.slug, ref.editToken);
+
+  return db.transaction(async (tx) => {
+    // library boundary: Drizzle's transaction type, used as a Db (same API)
+    const t = tx as unknown as Db;
+    // rows locked in slug order, so that two concurrent merges cannot deadlock
+    const rows = new Map<string, Row | null>();
+    for (const slug of [...tokens.keys()].sort()) {
+      rows.set(slug, await authorize(t, slug, { userId: input.userId, editToken: tokens.get(slug) }, { lock: true }));
+    }
+
+    const kept = rows.get(input.keep.slug);
+    if (!kept) return null;
+    if (kept.legacy) throw new ViewConflictError('kept calendar is already merged into a programme');
+
+    const others: Row[] = [];
+    const skipped: MergeResult['skipped'] = [];
+    for (const slug of new Set(input.others.slice(0, 50).map((o) => o.slug))) {
+      if (slug === kept.slug) continue;
+      const row = rows.get(slug);
+      if (!row) skipped.push({ slug, reason: 'missing' });
+      else if (row.legacy) skipped.push({ slug, reason: 'legacy' });
+      else others.push(row);
+    }
+
+    const plan = planMerge(
+      CalendarViewConfigSchema.parse(kept.config),
+      others.map((r) => ({ slug: r.slug, config: CalendarViewConfigSchema.parse(r.config) })),
+    );
+    const [updated] = await t
+      .update(savedViews)
+      .set({ config: CalendarViewConfigSchema.parse(plan.config), updatedAt: sql`now()` })
+      .where(eq(savedViews.id, kept.id))
+      .returning();
+    for (const row of others) {
+      await t.update(savedViews).set({ legacy: true, updatedAt: sql`now()` }).where(eq(savedViews.id, row.id));
+    }
+    return { view: toRecord(updated!), legacy: others.map((r) => r.slug), skipped, overflow: plan.overflow, alreadyPresent: plan.alreadyPresent };
+  });
 }
 
 export interface UserRecord {

@@ -32,7 +32,10 @@ watch(loggedIn, async (now, before) => {
 
     <ClientOnly>
       <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" :add-rule="addRule" />
-      <SubscribeModal v-if="active" v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" :config="active.config" />
+      <SubscribeModal v-if="active" v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" :config="active.config">
+        <LegacyFeeds />
+      </SubscribeModal>
+      <MergeModal />
     </ClientOnly>
   </UApp>
 </template>

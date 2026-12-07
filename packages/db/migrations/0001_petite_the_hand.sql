@@ -1,0 +1,1 @@
+ALTER TABLE "saved_views" ADD COLUMN "legacy" boolean DEFAULT false NOT NULL;

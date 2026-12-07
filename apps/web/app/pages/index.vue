@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import type { FilterRule } from '@sc/shared';
 
-const { calendars, active, ready } = useCalendars();
+const { active, ready } = useCalendars();
 const { loggedIn, providers } = useAccount();
 
 const { openNew, openEdit } = usePanels();
-
-// On mobile the left column is hidden: the calendar switch lives in the page header.
-const { items: calendarItems, selected: activeSlug } = useCalendarSwitch();
 
 const PRESETS: Array<{ label: string; icon: string; rules: FilterRule[] }> = [
   { label: 'F1 sans essais libres', icon: 'i-lucide-flag', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
@@ -27,7 +24,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
   <div>
     <ClientOnly>
       <!-- Onboarding -->
-      <section v-if="ready && !calendars.length" class="flex flex-col gap-6 rounded-card border border-default bg-default p-5 md:p-8">
+      <section v-if="ready && !active" class="flex flex-col gap-6 rounded-card border border-default bg-default p-5 md:p-8">
         <div>
           <h1 class="text-2xl font-bold">Ton programme sport & esport, au même endroit</h1>
           <p class="mt-2 text-muted">
@@ -40,18 +37,19 @@ function startFrom(p: (typeof PRESETS)[number]) {
             <UButton v-for="p in PRESETS" :key="p.label" :icon="p.icon" :label="p.label" color="neutral" variant="outline" block @click="startFrom(p)" />
           </div>
         </div>
-        <UButton size="lg" icon="i-lucide-plus" label="Créer mon calendrier sur mesure" class="self-start" @click="openNew()" />
-        <p v-if="!loggedIn && providers.length" class="text-sm text-muted">Connecte-toi pour retrouver tes calendriers sur tous tes appareils.</p>
+        <UButton size="lg" icon="i-lucide-plus" label="Composer mon programme sur mesure" class="self-start" @click="openNew()" />
+        <p v-if="!loggedIn && providers.length" class="text-sm text-muted">Connecte-toi pour retrouver ton programme sur tous tes appareils.</p>
+        <!-- programme deleted but old feeds left: still reachable -->
+        <LegacyFeeds />
       </section>
 
       <!-- Current programme (Semaine / Mois arrive with #11) -->
       <section v-else-if="ready && active" class="rounded-card border border-default bg-default p-4 md:p-5">
         <div class="mb-4 flex items-center gap-2">
-          <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted" :class="{ 'max-md:hidden': calendars.length > 1 }">{{ active.name }}</h1>
-          <USelect v-if="calendars.length > 1" v-model="activeSlug" :items="calendarItems" size="lg" class="min-w-0 flex-1 md:hidden" aria-label="Calendrier affiché" />
+          <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted">{{ active.name }}</h1>
           <div class="flex gap-1 md:hidden">
-            <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier le calendrier" @click="openEdit()" />
-            <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Nouveau calendrier" @click="openNew()" />
+            <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier mon programme" @click="openEdit()" />
+            <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Ajouter une règle" @click="openEdit({ addRule: true })" />
           </div>
         </div>
         <Planning :key="active.slug" :config="active.config" />
