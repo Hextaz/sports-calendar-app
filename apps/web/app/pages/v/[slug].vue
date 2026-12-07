@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CalendarViewConfig } from '@sc/shared';
 
+definePageMeta({ layout: 'plain' });
+
 const route = useRoute();
 const slug = computed(() => String(route.params.slug));
 const { data: view, error } = await useFetch<{ slug: string; name: string; color: string | null; config: CalendarViewConfig; isOwner: boolean }>(

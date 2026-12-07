@@ -1,6 +1,7 @@
 <script setup lang="ts">
-const { load, syncWithAccount } = useCalendars();
+const { load, syncWithAccount, active } = useCalendars();
 const { loggedIn } = useUserSession();
+const { editorOpen, editing, preset, addRule, subscribeOpen } = usePanels();
 const toast = useToast();
 const route = useRoute();
 
@@ -21,8 +22,17 @@ watch(loggedIn, async (now, before) => {
   <UApp>
     <NuxtPwaManifest />
     <AppHeader />
-    <main class="mx-auto w-full max-w-3xl px-4 pb-24 pt-4">
-      <NuxtPage />
-    </main>
+    <!-- Room for the bottom bar (h-14) and the iPhone home indicator. -->
+    <div class="pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <NuxtLayout>
+        <NuxtPage />
+      </NuxtLayout>
+    </div>
+    <AppBottomNav />
+
+    <ClientOnly>
+      <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" :add-rule="addRule" />
+      <SubscribeModal v-if="active" v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" />
+    </ClientOnly>
   </UApp>
 </template>

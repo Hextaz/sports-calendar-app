@@ -123,6 +123,16 @@ export function useCalendars() {
     persist();
   }
 
+  /**
+   * After logout: keep calendars created on this device (edit token), drop the
+   * account ones so they do not stay on a shared device (SEC-12).
+   */
+  function forgetAccountCalendars() {
+    calendars.value = calendars.value.filter((c) => !c.owned);
+    if (!calendars.value.some((c) => c.slug === activeSlug.value)) activeSlug.value = calendars.value[0]?.slug ?? null;
+    persist();
+  }
+
   function urls(slug: string) {
     const base = useRuntimeConfig().public.appUrl.replace(/\/$/, '');
     const ics = `${base}/ics/${slug}.ics`;
@@ -135,5 +145,5 @@ export function useCalendars() {
     };
   }
 
-  return { calendars, active, activeSlug, ready, load, save, remove, duplicate, select, syncWithAccount, urls };
+  return { calendars, active, activeSlug, ready, load, save, remove, duplicate, select, syncWithAccount, forgetAccountCalendars, urls };
 }
