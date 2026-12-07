@@ -1,0 +1,282 @@
+[
+ {
+  "id": 1834897,
+  "name": "Upper bracket quarterfinal 3: TOR vs PAR",
+  "begin_at": "2026-12-11T19:00:00Z",
+  "scheduled_at": "2026-12-11T19:00:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 137601,
+     "name": "Toronto KOI",
+     "acronym": "TOR",
+     "location": "CA",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/137601/600px_toronto_koi_full_allmode.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 137632,
+     "name": "Paris Gentle Mates",
+     "acronym": "PAR",
+     "location": "FR",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/137632/paris_gentle_mates_allmode.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "team_id": 137601,
+    "score": 0
+   },
+   {
+    "team_id": 137632,
+    "score": 0
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": null,
+    "official": true,
+    "raw_url": "https://www.youtube.com/@CODLeague/live"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22537,
+   "name": "Playoffs",
+   "tier": "a",
+   "has_bracket": true
+  }
+ },
+ {
+  "id": 1834898,
+  "name": "Upper bracket quarterfinal 2: FAZE.V vs VAN",
+  "begin_at": "2026-12-11T20:30:00Z",
+  "scheduled_at": "2026-12-11T20:30:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 137602,
+     "name": "FaZe Vegas",
+     "acronym": "FAZE.V",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/137602/800px_fa_ze_vegas_lightmode.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 135970,
+     "name": "Vancouver Surge",
+     "acronym": "VAN",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/135970/150px_seattle_surgelogo_square.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "team_id": 137602,
+    "score": 0
+   },
+   {
+    "team_id": 135970,
+    "score": 0
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": null,
+    "official": true,
+    "raw_url": "https://www.youtube.com/@CODLeague/live"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22537,
+   "name": "Playoffs",
+   "tier": "a",
+   "has_bracket": true
+  }
+ },
+ {
+  "id": 1834899,
+  "name": "Upper bracket quarterfinal 1: HOU vs M80",
+  "begin_at": "2026-12-11T22:00:00Z",
+  "scheduled_at": "2026-12-11T22:00:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 139709,
+     "name": "Houston Empire",
+     "acronym": "HOU",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/139709/dallas_empire.png"
+    }
+   },
+   {
+    "type": "Team",
+    "opponent": {
+     "id": 139464,
+     "name": "M80 Boston",
+     "acronym": "M80",
+     "location": "US",
+     "image_url": "https://cdn-api.pandascore.co/images/team/image/139464/600px_m80_boston_lightmode.png"
+    }
+   }
+  ],
+  "results": [
+   {
+    "team_id": 139709,
+    "score": 0
+   },
+   {
+    "team_id": 139464,
+    "score": 0
+   }
+  ],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": null,
+    "official": true,
+    "raw_url": "https://www.youtube.com/@CODLeague/live"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22537,
+   "name": "Playoffs",
+   "tier": "a",
+   "has_bracket": true
+  }
+ },
+ {
+  "id": 1834904,
+  "name": "Lower bracket round 1 match 1: TBD vs TBD",
+  "begin_at": "2026-12-12T01:00:00Z",
+  "scheduled_at": "2026-12-12T01:00:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [],
+  "results": [],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": null,
+    "official": true,
+    "raw_url": "https://www.youtube.com/@CODLeague/live"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22537,
+   "name": "Playoffs",
+   "tier": "a",
+   "has_bracket": true
+  }
+ },
+ {
+  "id": 1834905,
+  "name": "Lower bracket round 1 match 2: TBD vs TBD",
+  "begin_at": "2026-12-12T19:00:00Z",
+  "scheduled_at": "2026-12-12T19:00:00Z",
+  "end_at": null,
+  "status": "not_started",
+  "match_type": "best_of",
+  "number_of_games": 5,
+  "opponents": [],
+  "results": [],
+  "streams_list": [
+   {
+    "main": true,
+    "language": "en",
+    "embed_url": null,
+    "official": true,
+    "raw_url": "https://www.youtube.com/@CODLeague/live"
+   }
+  ],
+  "league": {
+   "id": 4304,
+   "name": "Call of Duty League",
+   "slug": "cod-mw-call-of-duty-league"
+  },
+  "serie": {
+   "id": 11239,
+   "full_name": "Kickoff Classic 2027",
+   "name": "Kickoff Classic",
+   "year": 2027
+  },
+  "tournament": {
+   "id": 22537,
+   "name": "Playoffs",
+   "tier": "a",
+   "has_bracket": true
+  }
+ }
+]

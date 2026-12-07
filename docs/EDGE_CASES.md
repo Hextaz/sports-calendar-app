@@ -1,0 +1,114 @@
+# 🛡️ Registre des Cas Limites & Invariants — Sports Calendar
+
+Ce document consigne les **cas limites**, **invariants d'intégrité des données** et **règles de sécurité** de Sports Calendar (`@sc/shared`, `@sc/db`, `@sc/connectors`, `@sc/worker`, `@sc/web`). Tout cas limite découvert ou corrigé est ajouté ici et couvert par un test Vitest.
+
+---
+
+## 🧭 Règle d'Or
+> **Un cas limite n'est maîtrisé que s'il est validé par un test automatisé (`pnpm test`) ou par un garde-fou défensif explicite (contrainte SQL, schéma Zod, contrôle d'accès).**
+
+### Légende « Couverture »
+| Statut | Signification |
+| :--- | :--- |
+| ✅ **Testé** | Couvert par un test Vitest qui échoue si l'invariant est cassé. |
+| 🛡️ **Garde-fou** | Protégé par du code défensif ou une contrainte, **sans test automatisé**. Candidat prioritaire au TDD. |
+| ⚠️ **Non couvert** | Comportement fragile ou absent. Doit faire l'objet d'une issue (`/create-issue`). |
+
+### Convention de maintenance
+* **Identifiants stables** : `DOMAINE-NN`. Ne jamais réutiliser l'ID d'une entrée purgée.
+* **Ajouter** : tout cas introduit ou corrigé ➜ nouvelle ligne + test référencé.
+* **Promouvoir** : test écrit pour une ligne 🛡️/⚠️ ➜ passer en ✅ et pointer le test.
+* **Purger** : règle disparue ou refondue ➜ supprimer ou réécrire l'entrée dans le même diff.
+* Les tests sont référencés par `fichier › nom du test`.
+
+---
+
+## 1. 🗃️ Upserter & intégrité des données (`packages/db/src/upserter.ts`)
+
+| ID | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- |
+| **UPS-01** | Même lot d'événements synchronisé deux fois. | Aucune écriture inutile : `unchanged` = total, `ics_sequence` inchangé. | ✅ `db.test.ts › is idempotent and keeps ics_sequence when nothing changed` |
+| **UPS-02** | Horaire d'un match déplacé à la source (même `externalId`). | Mise à jour + `ics_sequence` +1 pour que les agendas remplacent l'événement. | ✅ `db.test.ts › bumps ics_sequence when the start time moves` |
+| **UPS-03** | Un événement du lot est invalide (Zod). | Événement rejeté avec un avertissement, le reste du lot est écrit. | ✅ `db.test.ts › rejects invalid events without failing the batch` |
+| **UPS-04** | Événement futur absent d'une tranche **entièrement** couverte. | Passe en `cancelled` (jamais supprimé) ; les événements **passés** ne sont jamais annulés. | ✅ `db.test.ts › cancels future events missing from a fully covered slice, never past ones` |
+| **UPS-05** | Événement annulé depuis plus de 7 jours. | Purgé par `purgeCancelled` ; avant, il reste servi en `STATUS:CANCELLED`. Un événement que la source renvoie encore (annulé à la source, `last_seen_at` récent) n'est **pas** purgé : sinon il serait réinséré avec un nouvel id, donc un nouvel UID ICS. | ✅ `db.test.ts › cancels future events missing from a fully covered slice, never past ones`, `› does not purge cancelled events the source still returns` |
+| **UPS-06** | Participant d'une organisation curatée (Gentle Mates, Karmine Corp, Vitality). | `organization_id` renseigné après chaque synchro (`applyOrganizationMap`). | ✅ `db.test.ts › links curated organizations to participants` |
+| **UPS-07** | Événement enfant (séance F1) reçu avant ou avec son parent (week-end). | Lien `parent_event_id` résolu via `parentExternalId` dans le même run. | 🛡️ résolution dans `upsertEvents`, sans test dédié |
+| **UPS-08** | Événement annulé par la couverture puis réapparu à la source, même inchangé. | Repasse au statut de la source, `cancelled_at` effacé, `ics_sequence` +1 (l'annulation par couverture vide `content_hash`). | ✅ `db.test.ts › restores an event cancelled by coverage when it comes back unchanged` |
+| **UPS-10** | Changement d'un champ visible dans l'agenda autre que l'horaire (`shortName` d'un participant, nom de série ou de compétition, `kind`). | `contentHash` change, `ics_sequence` +1. | ✅ `db.test.ts › bumps ics_sequence when a participant short name changes` |
+| **UPS-11** | Couverture limitée à certaines séries (`Coverage.seriesSlugs`). | Seuls les événements de ces séries peuvent être annulés ; les autres séries de la discipline ne sont pas touchées. | ✅ `db.test.ts › only cancels events of the series listed in a scoped coverage` |
+| **UPS-09** | Deux synchros concurrentes de la même source. | Le worker exécute les runs séquentiellement (une seule boucle `tick`). Un second worker n'est pas supporté. | 🛡️ boucle unique dans `apps/worker/src/main.ts` |
+
+## 2. 🔌 Connecteurs (`packages/connectors/src/*`)
+
+| ID | Source | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- | :--- |
+| **CON-01** | OpenF1 | Week-end + séances. | Week-end = `container`, séances = enfants taggés (`practice`, `qualifying`, `sprint`, `race`…). | ✅ `openf1.test.ts › normalizes meetings as containers and sessions as children` |
+| **CON-02** | OpenF1 | Séance `is_cancelled`. | `status: cancelled` ; couverture déclarée si les deux années ont réussi. | ✅ `openf1.test.ts › marks cancelled sessions and declares full coverage` |
+| **CON-03** | OpenF1 | Une des deux années en échec. | **Aucune** couverture (rien n'est annulé par erreur). | ✅ `openf1.test.ts › declares no coverage when a year fails, so nothing gets cancelled by mistake` |
+| **CON-04** | PandaScore | Match de bracket sans adversaire connu. | Slot `label: 'TBD'`, statut `tentative`. | ✅ `pandascore.test.ts › keeps TBD bracket matches as tentative with placeholder slots` |
+| **CON-05** | PandaScore | Match « upcoming » resté dans le passé. | Ignoré au-delà de 12 h. | ✅ `pandascore.test.ts › ignores stale "upcoming" matches that are weeks old` |
+| **CON-06** | PandaScore | Un jeu en échec. | Couverture seulement pour les jeux récupérés entièrement. | ✅ `pandascore.test.ts › declares coverage only for games fetched completely` |
+| **CON-07** | PandaScore | Tous les jeux en échec. | Le run échoue (backoff + alerte). | ✅ `pandascore.test.ts › fails the run when every game fails` |
+| **CON-08** | football-data | `SCHEDULED` (minuit UTC fictif) vs `TIMED`. | `SCHEDULED` ⇒ `timeTbd: true` ; `TIMED` ⇒ heure confirmée. | ✅ `football-data.test.ts › maps TIMED to a confirmed time and SCHEDULED to "time TBD"` |
+| **CON-09** | football-data | Une compétition en échec (fenêtre froide). | Aucune couverture `football` pour ce run. Sinon, la couverture est limitée aux compétitions voulues (`FOOTBALL_DATA_COMPETITIONS`). | ✅ `football-data.test.ts › declares no coverage if one competition fails` |
+| **CON-10** | football-data | Fenêtre chaude. | Une seule requête `/v4/matches`, filtrée sur les compétitions voulues ; couverture limitée à leurs séries. | ✅ `football-data.test.ts › hot window uses one multi-competition request and filters wanted competitions` |
+| **CON-11** | ESPN rugby | Score « 0 » envoyé pour un match à venir. | Score ignoré tant que le match n'est pas `live`/`finished`. | ✅ `espn-rugby.test.ts › ignores the "0" placeholder score ESPN sends for scheduled matches` |
+| **CON-12** | ESPN rugby | Couverture mensuelle. | Couvre exactement les mois récupérés, limitée aux ligues de `ESPN_RUGBY_LEAGUES`. | ✅ `espn-rugby.test.ts › covers exactly the fetched months, scoped to the configured leagues` |
+| **CON-13** | ESPN rugby | `timeValid: false`. | `timeTbd: true`. | 🛡️ mappé dans le connecteur, sans test dédié |
+| **CON-14** | IBU | `IBU_ENABLED` absent. | Connecteur inactif, avertissement explicite. | ✅ `ibu.test.ts › is disabled unless IBU_ENABLED=true` |
+| **CON-16** | IBU, OpenF1 | Événement commencé sans heure de fin (`date_end` absent). | Fin estimée (durée par défaut de la discipline, 4 jours pour un week-end F1) : passe en `finished` au lieu de rester `live`. | ✅ `util.test.ts › falls back to an estimated end, so a started event does not stay live forever` |
+| **CON-15** | Tous | 429 / 5xx avec `Retry-After`. | Retry borné par `createFetchJson`, intervalle minimal par hôte. | 🛡️ `packages/connectors/src/http.ts`, sans test |
+
+## 3. 📅 Flux ICS (`packages/shared/src/ics/generate.ts`, `apps/web/server/routes/ics/`)
+
+| ID | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- |
+| **ICS-01** | Texte contenant `,` `;` `\` ou retour ligne (nom d'équipe, compétition). | Échappé selon RFC 5545 (aucune injection de propriété). | ✅ `generate.test.ts › escapes RFC 5545 special characters` |
+| **ICS-02** | Ligne > 75 octets avec caractères multi-octets. | Pliée sans couper un caractère UTF-8. | ✅ `generate.test.ts › folds at 75 octets without breaking multi-byte characters` |
+| **ICS-03** | Horaire inconnu (`timeTbd`). | Événement journée entière, transparent. | ✅ `generate.test.ts › renders time-unknown events as all-day transparent events` |
+| **ICS-04** | Événement annulé. | `STATUS:CANCELLED` émis pour que l'agenda le retire. | ✅ `generate.test.ts › emits cancelled events so subscribed calendars remove them` |
+| **ICS-05** | UID d'un événement. | `${event.id}@${domaine}`, stable dans le temps. | ✅ `present.test.ts › maps status, uid and stream url` |
+| **ICS-06** | Vue inconnue. | `404`, pas de calendrier vide. | 🛡️ `server/routes/ics/[file].get.ts`, testé manuellement |
+
+## 4. 🎛️ Filtres & présentation (`packages/db/src/queries/events.ts`, `packages/shared`)
+
+| ID | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- |
+| **FLT-01** | Règle sans aucun sélecteur. | Refusée par `FilterRuleSchema`. | ✅ `present.test.ts › rejects a rule without any selector` |
+| **FLT-02** | Référence mal formée (`source:externalId`). | Refusée. | ✅ `present.test.ts › rejects malformed refs` |
+| **FLT-03** | Organisation sur plusieurs jeux / restreinte à certaines disciplines. | Tous les jeux, ou seulement ceux demandés. | ✅ `db.test.ts › follows an organization across disciplines`, `› restricts an organization to some disciplines` |
+| **FLT-04** | Série entière avec matchs TBD ; option `includeTbd: false`. | TBD inclus par défaut, exclus sur demande. | ✅ `db.test.ts › takes a whole series including TBD matches`, `› can drop TBD matches` |
+| **FLT-05** | Tags exclus (F1 sans essais libres). | Séances `practice` absentes. | ✅ `db.test.ts › filters by tags (F1 without practice)` |
+| **FLT-06** | Plusieurs règles. | Combinées en OU. | ✅ `db.test.ts › combines rules with OR` |
+| **FLT-07** | Anti-spoiler. | Aucun score dans l'API ni dans l'ICS. | ✅ `db.test.ts › strips scores in anti-spoiler mode`, `present.test.ts › hides scores in anti-spoiler mode` |
+| **FLT-08** | Événements `container` (week-ends F1). | Jamais renvoyés par `findEvents`. | 🛡️ condition SQL dans `findEvents` |
+| **FLT-09** | Durée d'un match esport. | Estimée selon le format (`bo1`…`bo7`). | ✅ `present.test.ts › scales esport duration with best-of format` |
+
+## 5. ⏱️ Planification du worker (`apps/worker/src/plan.ts`, `sync.ts`)
+
+| ID | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- |
+| **SCH-01** | Démarrage. | Run froid pour chaque connecteur actif. | ✅ `worker.test.ts › starts with a cold run for everything` |
+| **SCH-02** | Événements dans les 48 h. | Run chaud limité aux disciplines chaudes. | ✅ `worker.test.ts › runs hot only for connectors with hot disciplines, restricted to them` |
+| **SCH-03** | Échecs répétés. | Backoff exponentiel plafonné à 1 h. | ✅ `worker.test.ts › backs off exponentially up to an hour`, `› respects the hot interval and failure backoff` |
+| **SCH-04** | N échecs consécutifs. | Une seule alerte Discord au seuil. | ✅ `worker.test.ts › upserts, logs, and alerts once after N consecutive failures` |
+| **SCH-05** | Variable requise absente (token). | Connecteur désactivé et signalé au démarrage. | 🛡️ `missingEnv` dans `apps/worker/src/sync.ts` |
+| **SCH-06** | Écriture de `sync_logs` en échec après un upsert réussi. | Le run reste un succès (pas de backoff ni d'alerte), l'erreur est journalisée. | 🛡️ `writeSyncLog` hors du `try` dans `apps/worker/src/sync.ts` |
+
+## 6. 🔒 Vues, comptes & sécurité (`packages/db/src/views.ts`, `apps/web/server/`)
+
+| ID | Scénario | Comportement attendu | Couverture |
+| :--- | :--- | :--- | :--- |
+| **SEC-01** | Slug d'une vue. | 14 caractères aléatoires (`randomBytes`), non séquentiels. | ✅ `db.test.ts › creates, protects and claims a view` |
+| **SEC-02** | Modification d'une vue avec un mauvais jeton. | `ViewForbiddenError` (403). | ✅ `db.test.ts › creates, protects and claims a view` |
+| **SEC-03** | Jeton d'édition. | Stocké hashé (SHA-256), comparé en temps constant, renvoyé uniquement à la création. | 🛡️ `hashToken` / `tokenMatches`, sans test du stockage |
+| **SEC-04** | Rattachement à un compte (`claimViews`). | Seulement avec le bon jeton, jamais une vue d'un autre compte. | ✅ partiel `db.test.ts › creates, protects and claims a view` (le refus « vue d'un autre compte » n'est pas testé) |
+| **SEC-05** | Même identité OAuth reconnectée. | Même utilisateur (lien `provider + provider_user_id`). | ✅ `db.test.ts › creates, protects and claims a view` |
+| **SEC-06** | Paramètre `?c=` invalide ou trop long, ou autre paramètre de requête / en-tête `x-edit-token` invalide. | `400`, rien n'est exécuté. | 🛡️ schémas Zod (`getValidatedQuery`, `decodeConfigParam`, `editTokenFrom`) |
+| **SEC-07** | Fenêtre `/api/events` trop large. | Bornée à 120 jours, `limit` 1500. | 🛡️ `server/api/events.get.ts` |
+| **SEC-08** | Routes HTTP `PUT`/`DELETE /api/views/:slug`, `GET /api/me/*`. | `403` sans jeton ni session propriétaire ; `401` sans session. | ⚠️ aucun test HTTP automatisé (vérifié manuellement) |
+| **SEC-09** | Création massive de vues anonymes. | Limite de débit. | ⚠️ aucune limite (à placer au reverse proxy ou dans l'app) |
+| **SEC-10** | Réponse de `POST /api/views` ou `PUT /api/views/:slug`. | `userId` du propriétaire jamais renvoyé (comme le `GET`). | 🛡️ `server/api/views/*.ts`, sans test HTTP |
+| **SEC-11** | Connexion alors que le rattachement (`/api/me/claim`) échoue ou est refusé. | Les calendriers anonymes non rattachés restent sur l'appareil avec leur jeton d'édition. | 🛡️ `syncWithAccount` dans `useCalendars.ts`, sans test |
+| **SEC-12** | Déconnexion sur un appareil partagé. | Les calendriers du compte (`owned`) sont retirés de l'appareil ; aucun jeton d'édition n'est stocké pour un calendrier créé connecté. | 🛡️ `AppHeader.vue` / `useCalendars.ts`, sans test |
