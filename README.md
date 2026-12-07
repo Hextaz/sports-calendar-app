@@ -78,3 +78,20 @@ pnpm typecheck
 ```
 
 Après une modification de `packages/db/src/schema.ts` : `pnpm db:generate`.
+
+## Contribuer (humains et agents IA)
+
+Les consignes du projet sont dans [AGENTS.md](AGENTS.md) (alias `CLAUDE.md` / `GEMINI.md`). Les processus
+sont des skills dans `.agents/skills/`, utilisables avec Claude Code via des commandes :
+
+| Commande | Rôle |
+|---|---|
+| `/resolve-issue <n°>` | Rituel de résolution d'issue (plan validé, TDD, `pnpm check`, sans commit auto) |
+| `/add-connector <source>` | Ajouter ou réparer une source de données |
+| `/create-issue [idée]` | Cadrer une idée et la publier en issue « Agent-Ready » |
+| `/code-review [--full \| chemin]` | Revue de code |
+| `/test-audit [--all \| chemin]` | Audit des tests |
+| `/security-audit [--full \| chemin]` | Audit de sécurité |
+
+Registres vivants : [docs/EDGE_CASES.md](docs/EDGE_CASES.md) (cas limites et tests associés) et
+[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) (problèmes connus).

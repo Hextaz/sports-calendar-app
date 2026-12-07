@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "pnpm typecheck && pnpm test && pnpm build",
     "db:generate": "pnpm --filter @sc/db generate",
     "db:migrate": "pnpm --filter @sc/db migrate",
     "sync": "pnpm --filter @sc/worker sync"
