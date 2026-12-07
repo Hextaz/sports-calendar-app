@@ -3,7 +3,7 @@
 #   docker build --target web -t sports-calendar-web .
 #   docker build --target worker -t sports-calendar-worker .
 
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable
 WORKDIR /repo
@@ -14,7 +14,7 @@ COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN pnpm --filter @sc/web build
 
-FROM node:22-alpine AS web
+FROM node:25-alpine AS web
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY --from=web-build /repo/apps/web/.output ./.output
