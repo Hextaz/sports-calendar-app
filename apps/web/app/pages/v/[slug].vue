@@ -9,19 +9,40 @@ const { data: view, error } = await useFetch<{ slug: string; name: string; color
   () => `/api/views/${slug.value}`,
 );
 
-const { calendars, duplicate, select, load } = useCalendars();
+const { calendars, addToProgramme, load } = useCalendars();
 const subscribeOpen = ref(false);
 const toast = useToast();
 
 onMounted(load);
 const alreadyMine = computed(() => calendars.value.some((c) => c.slug === slug.value));
 
+const adding = ref(false);
+
+/** One programme per person (#10): the shared rules join mine instead of creating a second calendar. */
 async function keep() {
   if (!view.value) return;
-  const copy = await duplicate({ name: view.value.name, color: view.value.color, config: view.value.config });
-  select(copy.slug);
-  toast.add({ title: 'Ajouté à tes calendriers', color: 'success' });
-  await navigateTo('/');
+  adding.value = true;
+  try {
+    const { overflow } = await addToProgramme(view.value);
+    const left = overflow.reduce((n, o) => n + o.ruleIds.length, 0);
+    if (left) {
+      // SEC-14: never a silent loss, the shared calendar itself is unchanged
+      toast.add({
+        title: `${left} règle${left > 1 ? 's' : ''} non ajoutée${left > 1 ? 's' : ''}`,
+        description: 'Ton programme a atteint la limite de 30 règles. Retire-en pour ajouter les autres depuis ce lien.',
+        color: 'warning',
+        duration: 0,
+      });
+    } else {
+      toast.add({ title: 'Ajouté à ton programme', color: 'success' });
+    }
+    await navigateTo('/');
+  } catch (err: unknown) {
+    const message = (err as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Erreur inconnue';
+    toast.add({ title: "Impossible d'ajouter", description: message, color: 'error' });
+  } finally {
+    adding.value = false;
+  }
 }
 
 useSeoMeta({ title: () => (view.value ? `${view.value.name} · Sports Calendar` : 'Calendrier') });
@@ -34,7 +55,7 @@ useSeoMeta({ title: () => (view.value ? `${view.value.name} · Sports Calendar` 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h1 class="text-xl font-bold">{{ view.name }}</h1>
         <div class="flex gap-2">
-          <UButton v-if="!alreadyMine" icon="i-lucide-copy-plus" color="neutral" variant="outline" size="sm" label="Copier dans mes calendriers" @click="keep" />
+          <UButton v-if="!alreadyMine" icon="i-lucide-copy-plus" color="neutral" variant="outline" size="sm" label="Ajouter à mon programme" :loading="adding" @click="keep" />
           <UButton icon="i-lucide-calendar-plus" size="sm" label="S'abonner" @click="subscribeOpen = true" />
         </div>
       </div>

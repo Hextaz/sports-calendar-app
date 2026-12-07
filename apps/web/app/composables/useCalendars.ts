@@ -1,4 +1,4 @@
-import { ruleFeedFile, type CalendarViewConfig } from '@sc/shared';
+import { planMerge, ruleFeedFile, type CalendarViewConfig, type MergePlan } from '@sc/shared';
 
 export interface LocalCalendar {
   slug: string;
@@ -8,6 +8,8 @@ export interface LocalCalendar {
   /** Present for calendars created anonymously on this device. */
   editToken?: string;
   owned?: boolean;
+  /** Old calendar merged into the programme (#10): read-only, its feeds are still served. */
+  legacy?: boolean;
 }
 
 interface ServerView {
@@ -15,41 +17,73 @@ interface ServerView {
   name: string;
   color: string | null;
   config: CalendarViewConfig;
+  legacy: boolean;
 }
 
-const STORAGE_KEY = 'sc:calendars:v1';
-const ACTIVE_KEY = 'sc:active:v1';
+interface StoredState {
+  programme: string | null;
+  calendars: LocalCalendar[];
+}
+
+const STORAGE_KEY = 'sc:calendars:v2';
+/** Before #10: several calendars and the one displayed. Migrated once into v2. */
+const V1_CALENDARS_KEY = 'sc:calendars:v1';
+const V1_ACTIVE_KEY = 'sc:active:v1';
+
+export interface MergeOutcome extends Pick<MergePlan, 'overflow' | 'alreadyPresent'> {
+  merged: number;
+}
+
+function readStored(): StoredState {
+  const v2 = localStorage.getItem(STORAGE_KEY);
+  if (v2) return JSON.parse(v2) as StoredState;
+  const v1 = localStorage.getItem(V1_CALENDARS_KEY);
+  const state: StoredState = { programme: localStorage.getItem(V1_ACTIVE_KEY), calendars: v1 ? (JSON.parse(v1) as LocalCalendar[]) : [] };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  localStorage.removeItem(V1_CALENDARS_KEY);
+  localStorage.removeItem(V1_ACTIVE_KEY);
+  return state;
+}
 
 /**
- * Calendars live in localStorage (no account needed). With an account, the
- * server becomes the source of truth and the local list mirrors it, so the
- * same calendars show up on every device.
+ * One programme per person (#10). It lives in localStorage (no account needed);
+ * with an account, the server is the source of truth and the local list mirrors
+ * it on every device. Calendars merged into the programme stay as read-only
+ * legacy feeds (their .ics URLs keep working). Several non-legacy calendars
+ * (older versions, or a second device after login) wait for the merge screen.
  */
 export function useCalendars() {
   const calendars = useState<LocalCalendar[]>('calendars', () => []);
-  const activeSlug = useState<string | null>('activeCalendar', () => null);
+  /** Preferred programme: kept by the merge, so that the calendar on screen stays. */
+  const programmeSlug = useState<string | null>('programmeSlug', () => null);
   const ready = useState('calendarsReady', () => false);
   const { loggedIn } = useUserSession();
 
   function persist() {
     if (!import.meta.client) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(calendars.value));
-    if (activeSlug.value) localStorage.setItem(ACTIVE_KEY, activeSlug.value);
+    const state: StoredState = { programme: programmeSlug.value, calendars: calendars.value };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
   function load() {
     if (!import.meta.client || ready.value) return;
     try {
-      calendars.value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+      const state = readStored();
+      calendars.value = state.calendars;
+      programmeSlug.value = state.programme;
     } catch {
       calendars.value = [];
+      programmeSlug.value = null;
     }
-    const saved = localStorage.getItem(ACTIVE_KEY);
-    activeSlug.value = calendars.value.some((c) => c.slug === saved) ? saved : (calendars.value[0]?.slug ?? null);
     ready.value = true;
   }
 
-  const active = computed(() => calendars.value.find((c) => c.slug === activeSlug.value) ?? calendars.value[0] ?? null);
+  const current = computed(() => calendars.value.filter((c) => !c.legacy));
+  /** The programme: the preferred calendar if still current, else the first current one. */
+  const active = computed(() => current.value.find((c) => c.slug === programmeSlug.value) ?? current.value[0] ?? null);
+  const legacyCalendars = computed(() => calendars.value.filter((c) => c.legacy));
+  /** Calendars waiting to be merged into the programme (merge screen). */
+  const needsMerge = computed(() => current.value.length > 1);
 
   function headers(cal?: LocalCalendar): Record<string, string> {
     return cal?.editToken ? { 'x-edit-token': cal.editToken } : {};
@@ -75,7 +109,7 @@ export function useCalendars() {
     // a logged-in user's calendar belongs to the account: no edit token on the device
     const created: LocalCalendar = loggedIn.value ? { ...res.view, owned: true } : { ...res.view, editToken: res.editToken, owned: false };
     calendars.value = [...calendars.value, created];
-    activeSlug.value = created.slug;
+    programmeSlug.value = created.slug;
     persist();
     return created;
   }
@@ -87,18 +121,44 @@ export function useCalendars() {
       if (err?.statusCode !== 404) throw err;
     });
     calendars.value = calendars.value.filter((c) => c.slug !== slug);
-    if (activeSlug.value === slug) activeSlug.value = calendars.value[0]?.slug ?? null;
     persist();
   }
 
-  /** Keep a copy of someone else's shared calendar in my list (new slug, I own it). */
-  async function duplicate(view: { name: string; color: string | null; config: CalendarViewConfig }) {
-    return save({ name: view.name, color: view.color, config: view.config });
+  /**
+   * Add the rules of someone else's shared calendar to my programme (or start the
+   * programme with them). Rules beyond the 30-rule cap are reported (SEC-14).
+   */
+  async function addToProgramme(view: { slug: string; name: string; color: string | null; config: CalendarViewConfig }): Promise<Pick<MergePlan, 'overflow' | 'alreadyPresent'>> {
+    const programme = active.value;
+    if (!programme) {
+      await save({ name: view.name, color: view.color, config: view.config });
+      return { overflow: [], alreadyPresent: 0 };
+    }
+    const plan = planMerge(programme.config, [{ slug: view.slug, config: view.config }]);
+    await save({ slug: programme.slug, name: programme.name, color: programme.color, config: plan.config });
+    return { overflow: plan.overflow, alreadyPresent: plan.alreadyPresent };
   }
 
-  function select(slug: string) {
-    activeSlug.value = slug;
+  /**
+   * Merge every current calendar into the programme, atomically on the server
+   * (SEC-13: each one proved by its edit token or owned by the session).
+   */
+  async function merge(): Promise<MergeOutcome> {
+    const programme = active.value;
+    const others = current.value.filter((c) => c.slug !== programme?.slug);
+    if (!programme || !others.length) return { merged: 0, overflow: [], alreadyPresent: 0 };
+    const ref = (c: LocalCalendar) => (c.editToken ? { slug: c.slug, editToken: c.editToken } : { slug: c.slug });
+    const res = await $fetch<{ view: ServerView; legacy: string[] } & Pick<MergePlan, 'overflow' | 'alreadyPresent'>>('/api/views/merge', {
+      method: 'POST',
+      body: { keep: ref(programme), others: others.map(ref) },
+    });
+    const legacy = new Set(res.legacy);
+    calendars.value = calendars.value.map((c) =>
+      c.slug === programme.slug ? { ...c, ...res.view, editToken: c.editToken } : legacy.has(c.slug) ? { ...c, legacy: true } : c,
+    );
+    programmeSlug.value = programme.slug;
     persist();
+    return { merged: res.legacy.length, overflow: res.overflow, alreadyPresent: res.alreadyPresent };
   }
 
   /** After login: attach this device's anonymous calendars, then mirror the account. */
@@ -119,7 +179,6 @@ export function useCalendars() {
     // from the list were deleted elsewhere and go away.
     const others = calendars.value.filter((c) => !views.some((v) => v.slug === c.slug) && !c.owned);
     calendars.value = [...owned, ...others];
-    if (!calendars.value.some((c) => c.slug === activeSlug.value)) activeSlug.value = calendars.value[0]?.slug ?? null;
     persist();
   }
 
@@ -129,7 +188,6 @@ export function useCalendars() {
    */
   function forgetAccountCalendars() {
     calendars.value = calendars.value.filter((c) => !c.owned);
-    if (!calendars.value.some((c) => c.slug === activeSlug.value)) activeSlug.value = calendars.value[0]?.slug ?? null;
     persist();
   }
 
@@ -156,5 +214,20 @@ export function useCalendars() {
     return feedLinks(`/ics/${slug}/${ruleFeedFile(ruleId)}`, name);
   }
 
-  return { calendars, active, activeSlug, ready, load, save, remove, duplicate, select, syncWithAccount, forgetAccountCalendars, urls, ruleUrls };
+  return {
+    calendars,
+    active,
+    legacyCalendars,
+    needsMerge,
+    ready,
+    load,
+    save,
+    remove,
+    addToProgramme,
+    merge,
+    syncWithAccount,
+    forgetAccountCalendars,
+    urls,
+    ruleUrls,
+  };
 }

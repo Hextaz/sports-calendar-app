@@ -60,11 +60,14 @@ export const FilterRuleSchema = z
 export type FilterRule = z.output<typeof FilterRuleSchema>;
 export type FilterRuleInput = z.input<typeof FilterRuleSchema>;
 
+/** Rules of one calendar view (programme). */
+export const MAX_VIEW_RULES = 30;
+
 export const CalendarViewConfigSchema = z.object({
   version: z.literal(1).default(1),
   /** Hide scores in the app and in .ics feeds. */
   antiSpoiler: z.boolean().default(false),
-  rules: z.array(FilterRuleSchema).min(1).max(30),
+  rules: z.array(FilterRuleSchema).min(1).max(MAX_VIEW_RULES),
 });
 
 export type CalendarViewConfig = z.output<typeof CalendarViewConfigSchema>;

@@ -203,6 +203,8 @@ export const userIdentities = pgTable(
  * A saved calendar. `slug` is the unguessable public id used in /v/:slug and
  * /ics/:slug.ics. Anonymous owners prove ownership with an edit token (only
  * its SHA-256 is stored); account owners via user_id.
+ * `legacy`: an old calendar merged into the programme (#10). Its feeds are still
+ * served; the app only lists it under « Anciens flux ».
  */
 export const savedViews = pgTable(
   'saved_views',
@@ -214,6 +216,7 @@ export const savedViews = pgTable(
     config: jsonb('config').notNull(),
     editTokenHash: text('edit_token_hash').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    legacy: boolean('legacy').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     lastAccessedAt: timestamp('last_accessed_at', { withTimezone: true }),

@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { describeRule, describeRuleKind, ruleColor } from '@sc/shared';
 
-const { calendars, active, ready, save } = useCalendars();
+const { active, ready, save } = useCalendars();
 const { openNew, openEdit, subscribeOpen } = usePanels();
 const toast = useToast();
 
 const { data: disciplines } = useDisciplines();
 const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.value ?? []).map((d) => [d.slug, d.name])) }));
-
-const { items: calendarItems, selected: activeSlug } = useCalendarSwitch();
 
 const savingSpoiler = ref(false);
 async function setAntiSpoiler(value: boolean) {
@@ -35,11 +33,6 @@ async function setAntiSpoiler(value: boolean) {
             <UButton size="sm" variant="ghost" icon="i-lucide-plus" label="Ajouter" class="-mr-2" @click="openEdit({ addRule: true })" />
           </div>
 
-          <div v-if="calendars.length > 1" class="mb-3 flex items-center gap-1">
-            <USelect v-model="activeSlug" :items="calendarItems" size="sm" class="min-w-0 flex-1" aria-label="Calendrier affiché" />
-            <UButton icon="i-lucide-plus" size="sm" color="neutral" variant="ghost" aria-label="Nouveau calendrier" @click="openNew()" />
-          </div>
-
           <ul class="flex flex-col">
             <li v-for="(r, i) in active.config.rules" :key="r.id" class="flex items-center gap-2.5 py-2">
               <span class="size-2.5 shrink-0 rounded-full" :style="{ background: ruleColor(r, i) }" />
@@ -52,7 +45,6 @@ async function setAntiSpoiler(value: boolean) {
 
           <div class="mt-3 flex flex-wrap gap-2 border-t border-muted pt-3">
             <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" label="Modifier" @click="openEdit()" />
-            <UButton v-if="calendars.length === 1" size="sm" color="neutral" variant="ghost" icon="i-lucide-plus" label="Nouveau calendrier" @click="openNew()" />
           </div>
         </section>
 

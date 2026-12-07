@@ -8,7 +8,7 @@ import { listOrganizations, listSeries, searchParticipants } from './queries/cat
 import { events } from './schema.ts';
 import { createTestDb } from './testing.ts';
 import { purgeCancelled, upsertEvents } from './upserter.ts';
-import { claimViews, createView, getView, updateView, upsertUserFromIdentity, ViewForbiddenError } from './views.ts';
+import { claimViews, createView, getView, listUserViews, mergeViews, updateView, upsertUserFromIdentity, ViewForbiddenError } from './views.ts';
 
 let handle: DbHandle;
 let db: Db;
@@ -349,5 +349,93 @@ describe('saved views', () => {
     expect(await claimViews(db, user.id, [{ slug: view.slug, editToken }])).toEqual([view.slug]);
     const asOwner = await updateView(db, view.slug, { userId: user.id }, { color: '#ff0000' });
     expect(asOwner?.color).toBe('#ff0000');
+  });
+
+  describe('mergeViews (one programme, #10)', () => {
+    const cfg = (...ids: string[]): CalendarViewConfigInput => ({ rules: ids.map((id) => ({ id, series: [`series-${id}`] })) });
+
+    it('merges anonymous calendars into the kept one and turns the others into legacy feeds', async () => {
+      const kept = await createView(db, { name: 'Programme', config: cfg('a') });
+      const one = await createView(db, { name: 'Foot', config: { rules: [{ id: 'a', series: ['other'] }, { id: 'b', series: ['series-b'] }] } });
+      const two = await createView(db, { name: 'Esport', config: { rules: [{ id: 'a', series: ['series-a'] }, { id: 'c', series: ['series-c'] }] } });
+
+      const res = await mergeViews(db, {
+        keep: { slug: kept.view.slug, editToken: kept.editToken },
+        others: [
+          { slug: one.view.slug, editToken: one.editToken },
+          { slug: two.view.slug, editToken: two.editToken },
+        ],
+      });
+
+      expect(res?.view.slug).toBe(kept.view.slug);
+      expect(res?.view.legacy).toBe(false);
+      expect(res?.view.config.rules.map((r) => r.id)).toEqual(['a', 'a-2', 'b', 'c']);
+      expect(res?.legacy).toEqual([one.view.slug, two.view.slug]);
+      expect(res?.alreadyPresent).toBe(1);
+      // legacy calendars keep their rules and stay served (their .ics URLs do not change)
+      const legacy = await getView(db, one.view.slug);
+      expect(legacy?.legacy).toBe(true);
+      expect(legacy?.config.rules.map((r) => r.id)).toEqual(['a', 'b']);
+    });
+
+    it('SEC-13: refuses a calendar without its edit token, and changes nothing', async () => {
+      const kept = await createView(db, { name: 'Programme', config: cfg('a') });
+      const mine = await createView(db, { name: 'Mine', config: cfg('b') });
+      const other = await createView(db, { name: 'Not mine', config: cfg('c') });
+
+      await expect(
+        mergeViews(db, {
+          keep: { slug: kept.view.slug, editToken: kept.editToken },
+          others: [
+            { slug: mine.view.slug, editToken: mine.editToken },
+            { slug: other.view.slug, editToken: 'guessed' },
+          ],
+        }),
+      ).rejects.toBeInstanceOf(ViewForbiddenError);
+
+      expect((await getView(db, kept.view.slug))?.config.rules.map((r) => r.id)).toEqual(['a']);
+      expect((await getView(db, mine.view.slug))?.legacy).toBe(false);
+    });
+
+    it("SEC-13: never merges another account's calendar, even for a logged-in user", async () => {
+      const alice = await upsertUserFromIdentity(db, { provider: 'google', providerUserId: 'alice', displayName: 'Alice' });
+      const bob = await upsertUserFromIdentity(db, { provider: 'google', providerUserId: 'bob', displayName: 'Bob' });
+      const kept = await createView(db, { name: 'Alice', config: cfg('a'), userId: alice.id });
+      const bobs = await createView(db, { name: 'Bob', config: cfg('b'), userId: bob.id });
+
+      await expect(mergeViews(db, { userId: alice.id, keep: { slug: kept.view.slug }, others: [{ slug: bobs.view.slug }] })).rejects.toBeInstanceOf(
+        ViewForbiddenError,
+      );
+      expect((await getView(db, bobs.view.slug))?.legacy).toBe(false);
+    });
+
+    it('merges account calendars with the session and lists the legacy ones', async () => {
+      const user = await upsertUserFromIdentity(db, { provider: 'discord', providerUserId: 'merge', displayName: 'M' });
+      const kept = await createView(db, { name: 'P', config: cfg('a'), userId: user.id });
+      const other = await createView(db, { name: 'O', config: cfg('b'), userId: user.id });
+
+      const res = await mergeViews(db, { userId: user.id, keep: { slug: kept.view.slug }, others: [{ slug: other.view.slug }] });
+      expect(res?.view.config.rules.map((r) => r.id)).toEqual(['a', 'b']);
+      const listed = await listUserViews(db, user.id);
+      expect(listed.map((v) => [v.slug, v.legacy]).sort()).toEqual([[kept.view.slug, false], [other.view.slug, true]].sort());
+    });
+
+    it('SEC-14: reports the rules beyond 30, which stay in their old calendar', async () => {
+      const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+      const kept = await createView(db, { name: 'P', config: cfg(...ids('k', 28)) });
+      const other = await createView(db, { name: 'O', config: cfg(...ids('o', 4)) });
+
+      const res = await mergeViews(db, { keep: { slug: kept.view.slug, editToken: kept.editToken }, others: [{ slug: other.view.slug, editToken: other.editToken }] });
+      expect(res?.view.config.rules).toHaveLength(30);
+      expect(res?.overflow).toEqual([{ slug: other.view.slug, ruleIds: ['o2', 'o3'] }]);
+      expect((await getView(db, other.view.slug))?.config.rules).toHaveLength(4);
+    });
+
+    it('returns null when the kept calendar does not exist, and ignores other calendars already gone', async () => {
+      expect(await mergeViews(db, { keep: { slug: 'missing', editToken: 'x' }, others: [] })).toBeNull();
+      const kept = await createView(db, { name: 'P', config: cfg('a') });
+      const res = await mergeViews(db, { keep: { slug: kept.view.slug, editToken: kept.editToken }, others: [{ slug: 'gone', editToken: 'x' }] });
+      expect(res?.legacy).toEqual([]);
+    });
   });
 });

@@ -6,3 +6,4 @@ export * from './ics/generate.ts';
 export * from './present.ts';
 export * from './palette.ts';
 export * from './feeds.ts';
+export * from './programme.ts';

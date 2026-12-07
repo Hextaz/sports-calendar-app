@@ -187,6 +187,9 @@ function plural(n: number, word: string) {
         <p class="text-xs text-muted">
           Google Agenda rafraîchit un abonnement toutes les 8 à 24 h environ : un horaire changé peut mettre du temps à apparaître. L'appli reste la référence.
         </p>
+
+        <!-- extra content of the page that opens it (« Anciens flux » on the home page) -->
+        <slot />
       </div>
     </template>
   </UModal>
