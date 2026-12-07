@@ -10,7 +10,7 @@
 * **`packages/connectors`** (`@sc/connectors`) : un dossier par source (`openf1/`, `pandascore/`, `football-data/`, `espn-rugby/`, `ibu/`) avec `index.ts`, test et `__fixtures__/` (réponses réelles tronquées). Client HTTP partagé (`src/http.ts` : User-Agent, intervalle min. par hôte, retries 429/5xx, timeout). Registre `CONNECTORS` + `HOST_MIN_INTERVAL_MS` dans `src/index.ts`.
 * **`apps/worker`** (`@sc/worker`) : boucle de synchro (`src/main.ts`), planification pure chaud/froid (`src/plan.ts`), exécution + logs + alerte Discord (`src/sync.ts`), CLI ponctuelle (`src/cli.ts`).
 * **`apps/web`** (`@sc/web`) : Nuxt 4 + Nuxt UI 4 + PWA. API Nitro (`server/api/`), flux `server/routes/ics/[file].get.ts`, OAuth (`server/routes/auth/`, nuxt-auth-utils), UI (`app/pages`, `app/components`, `app/composables/useCalendars.ts`).
-* **`docs/`** : `sources.md` (constats vérifiés sur chaque API), **`EDGE_CASES.md`** (registre vivant des cas limites, IDs stables), **`KNOWN_ISSUES.md`** (bugs constatés non corrigés).
+* **`docs/`** : `sources.md` (constats vérifiés sur chaque API), **`EDGE_CASES.md`** (registre vivant des cas limites, IDs stables), **`KNOWN_ISSUES.md`** (bugs constatés non corrigés). **`design/`** : maquettes de l'interface (captures PNG) et fondations visuelles (`design/README.md`).
 
 ### Flux de données
 ```
@@ -135,6 +135,7 @@ docker compose up -d --build        # stack complète (voir README.md)
 * Mutations d'une vue : en-tête `x-edit-token` **ou** session propriétaire ; comparaison en temps constant.
 * Aucun secret dans `runtimeConfig.public` / `NUXT_PUBLIC_*`.
 * Écrans de données : états chargement (`USkeleton`), erreur, vide. UI **en français**.
+* **Design** : toute issue d'interface suit `docs/design/README.md` (couleurs, palette des règles, typographie, structure de page, décisions) et les captures qu'elle cite. Une divergence volontaire avec la maquette se justifie dans la PR.
 
 ### 6. Journalisation
 * Worker : JSON une ligne par événement (`{"t", "msg", ...}`) sur stdout ; erreurs avec l'objet `Error`. Ne jamais logger de token, de payload API complet ni de `edit_token`.
