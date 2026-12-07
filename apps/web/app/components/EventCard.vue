@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getDiscipline, type EventView } from '@sc/shared';
+import { getDiscipline, type EventView, type RuleDisplay } from '@sc/shared';
 
 /** `rules`: the programme's rules matching this event, in priority order (first = colour). */
 const props = defineProps<{ event: EventView; rules: RuleDisplay[] }>();
@@ -49,7 +49,8 @@ function slotName(s: EventView['slots'][number]) {
     :class="[{ 'opacity-60': event.status === 'finished' }, cardStyle ? '' : 'border-default bg-default']"
     :style="cardStyle"
   >
-    <div class="w-14 shrink-0 text-sm font-semibold tabular-nums">
+    <!-- unknown time: dimmed, the card colour no longer tells it apart from a real time -->
+    <div class="w-14 shrink-0 text-sm font-semibold tabular-nums" :class="{ 'opacity-70': event.timeTbd }">
       {{ time }}
     </div>
 

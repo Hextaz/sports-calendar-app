@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { CalendarViewConfig, EventView } from '@sc/shared';
+import { filterOnlyConfig, type CalendarViewConfig, type EventView } from '@sc/shared';
 
 const props = defineProps<{ config: CalendarViewConfig }>();
 
 const days = ref(21);
 const showPast = ref(false);
-const c = computed(() => encodeConfig(props.config));
+// colours and labels do not change the result: kept out of ?c= so the cache key survives them
+const c = computed(() => encodeConfig(filterOnlyConfig(props.config)));
 
 // rounded to the minute so the URL (and the CDN cache key) stays stable
 function window() {

@@ -91,3 +91,8 @@ export function nextRuleColor(rules: ReadonlyArray<Pick<FilterRule, 'color'>>): 
   const used = new Set(rules.map((r, i) => ruleColor(r, i).toUpperCase()));
   return (RULE_PALETTE.find((c) => !used.has(c.base)) ?? RULE_PALETTE[rules.length % RULE_PALETTE.length]!).base;
 }
+
+/** Give every rule an explicit colour (its positional one if unset), so reordering keeps colours. */
+export function withExplicitColors<R extends Pick<FilterRule, 'color'>>(rules: readonly R[]): R[] {
+  return rules.map((rule, index) => ({ ...rule, color: ruleColor(rule, index) }));
+}

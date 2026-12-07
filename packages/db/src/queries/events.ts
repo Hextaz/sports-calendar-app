@@ -65,8 +65,10 @@ export function configToSql(config: CalendarViewConfig): SQL {
 /**
  * Ids of the rules matching the current row, in config order: the first one gives the
  * event's colour in the app. Evaluated in the same query as the filter (no extra round trip).
+ * Each rule is evaluated twice per returned row (here and in the WHERE, which must stay a plain
+ * OR to use the indexes): bounded by `limit` and the 30 rules max, to measure before optimising.
  */
-export function matchedRulesSql(config: CalendarViewConfig): SQL {
+function matchedRulesSql(config: CalendarViewConfig): SQL {
   const cases = config.rules.map((r) => sql`case when ${ruleToSql(r)} then ${r.id} end`);
   return sql`array_remove(array[${sql.join(cases, sql`, `)}]::text[], null)`;
 }

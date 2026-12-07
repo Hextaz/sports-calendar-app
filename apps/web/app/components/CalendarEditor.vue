@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { describeRule, nextRuleColor, type CalendarViewConfig, type FilterRule } from '@sc/shared';
+import { describeRule, nextRuleColor, withExplicitColors, type CalendarViewConfig, type FilterRule } from '@sc/shared';
 import type { LocalCalendar } from '~/composables/useCalendars';
 
 const open = defineModel<boolean>('open', { default: false });

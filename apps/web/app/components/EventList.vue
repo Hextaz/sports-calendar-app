@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EventView, FilterRule } from '@sc/shared';
+import { matchedRuleDisplays, ruleDisplays, type EventView, type FilterRule, type RuleDisplay } from '@sc/shared';
 
 const props = defineProps<{ events: EventView[]; rules: FilterRule[]; loading?: boolean }>();
 
@@ -10,7 +10,7 @@ const displays = computed(() =>
 
 /** Rules matching an event, in rule order: the first gives the colour, the others are shown as dots. */
 function matchedRules(e: EventView): RuleDisplay[] {
-  return [...new Set(e.matchedRuleIds)].flatMap((id) => displays.value.get(id) ?? []);
+  return matchedRuleDisplays(e.matchedRuleIds, displays.value);
 }
 
 function dayKey(e: EventView): string {

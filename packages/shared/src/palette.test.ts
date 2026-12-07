@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterRule } from './contracts/filters.ts';
-import { nextRuleColor, RULE_PALETTE, ruleColor, ruleColorTokens } from './palette.ts';
+import { nextRuleColor, RULE_PALETTE, ruleColor, ruleColorTokens, withExplicitColors } from './palette.ts';
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -83,5 +83,25 @@ describe('ruleColor / nextRuleColor', () => {
     expect(nextRuleColor([rule('a'), rule('b', '#2563eb')])).toBe('#7C3AED');
     const all = RULE_PALETTE.map((c, i) => rule(String(i), c.base));
     expect(nextRuleColor(all)).toBe('#D97706');
+  });
+});
+
+describe('withExplicitColors', () => {
+  it('FLT-11: makes positional colours explicit, so reordering keeps each rule its colour', () => {
+    const explicit = withExplicitColors([rule('a'), rule('b', '#123456'), rule('c')]);
+    expect(explicit.map((r) => r.color)).toEqual(['#D97706', '#123456', '#2563EB']);
+    const reordered = [...explicit].reverse();
+    expect(reordered.map((r, i) => ruleColor(r, i))).toEqual(['#2563EB', '#123456', '#D97706']);
+  });
+
+  it('FLT-11: a stored view without colours shows the same colours before and after the editor opens', () => {
+    const stored = [rule('a'), rule('b'), rule('c')];
+    expect(withExplicitColors(stored).map((r, i) => ruleColor(r, i))).toEqual(stored.map((r, i) => ruleColor(r, i)));
+  });
+
+  it('does not mutate its input', () => {
+    const stored = [rule('a')];
+    withExplicitColors(stored);
+    expect(stored[0]!.color).toBeUndefined();
   });
 });

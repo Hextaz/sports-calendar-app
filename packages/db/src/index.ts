@@ -4,7 +4,7 @@ export { migrate, MIGRATIONS_FOLDER } from './migrate.ts';
 export { seedCatalog, applyOrganizationMap } from './seed/index.ts';
 export { ORGANIZATIONS, type OrganizationSeed } from './seed/organizations.ts';
 export { upsertEvents, purgeCancelled, contentHash, type UpsertResult, type UpsertOptions } from './upserter.ts';
-export { findEvents, configToSql, matchedRulesSql, ruleToSql, type FindEventsOptions } from './queries/events.ts';
+export { findEvents, configToSql, ruleToSql, type FindEventsOptions } from './queries/events.ts';
 export * from './queries/catalog.ts';
 export { hotDisciplines } from './queries/scheduler.ts';
 export * from './views.ts';
