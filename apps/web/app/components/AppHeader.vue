@@ -4,16 +4,16 @@ const route = useRoute();
 const { loggedIn, user, loginItems, userItems } = useAccount();
 const { active, urls } = useCalendars();
 const { subscribeOpen } = usePanels();
+const { mode, setMode } = usePlanningView();
 const toast = useToast();
 
 /** Actions on "my" calendar only make sense on the home page (a shared /v/ page has its own). */
 const calendar = computed(() => (route.path === '/' ? active.value : null));
 
-// Semaine / Mois arrive with #11: only the current list is available.
 const VIEWS = [
-  { label: 'Semaine', value: 'week', disabled: true },
-  { label: 'Mois', value: 'month', disabled: true },
-  { label: 'Liste', value: 'list', disabled: false },
+  { label: 'Semaine', value: 'week' },
+  { label: 'Mois', value: 'month' },
+  { label: 'Liste', value: 'list' },
 ] as const;
 
 async function share() {
@@ -43,11 +43,10 @@ async function share() {
             v-for="v in VIEWS"
             :key="v.value"
             type="button"
-            :disabled="v.disabled"
-            :aria-pressed="v.value === 'list'"
-            :title="v.disabled ? 'Bientôt disponible' : undefined"
+            :aria-pressed="mode === v.value"
             class="rounded-lg px-4 py-1.5 text-sm font-medium transition-colors"
-            :class="v.value === 'list' ? 'bg-default text-highlighted shadow-sm' : 'text-muted disabled:cursor-not-allowed disabled:opacity-60'"
+            :class="mode === v.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-highlighted'"
+            @click="setMode(v.value)"
           >
             {{ v.label }}
           </button>

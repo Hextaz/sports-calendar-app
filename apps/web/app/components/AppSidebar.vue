@@ -3,6 +3,8 @@ import { describeRule, describeRuleKind, ruleColor } from '@sc/shared';
 
 const { active, ready, save } = useCalendars();
 const { openNew, openEdit, subscribeOpen } = usePanels();
+const { hiddenRules, toggleRule } = usePlanningView();
+const hidden = computed(() => (active.value ? hiddenRules(active.value.slug) : new Set<string>()));
 const toast = useToast();
 
 const { data: disciplines } = useDisciplines();
@@ -35,13 +37,26 @@ async function setAntiSpoiler(value: boolean) {
 
           <ul class="flex flex-col">
             <li v-for="(r, i) in active.config.rules" :key="r.id" class="flex items-center gap-2.5 py-2">
-              <span class="size-2.5 shrink-0 rounded-full" :style="{ background: ruleColor(r, i) }" />
-              <div class="min-w-0 flex-1">
+              <!-- unchecked: hidden in the app only, the feeds are unchanged -->
+              <button
+                type="button"
+                role="checkbox"
+                :aria-checked="!hidden.has(r.id)"
+                :aria-label="`Afficher ${describeRule(r, names)}`"
+                class="flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white"
+                :style="hidden.has(r.id) ? { borderColor: ruleColor(r, i) } : { background: ruleColor(r, i), borderColor: ruleColor(r, i) }"
+                @click="toggleRule(active.slug, r.id)"
+              >
+                <UIcon v-if="!hidden.has(r.id)" name="i-lucide-check" class="size-3.5" />
+              </button>
+              <div class="min-w-0 flex-1" :class="{ 'opacity-60': hidden.has(r.id) }">
                 <div class="truncate text-sm font-semibold text-highlighted">{{ describeRule(r, names) }}</div>
                 <div class="truncate text-xs text-muted">{{ describeRuleKind(r, names) }}</div>
               </div>
             </li>
           </ul>
+
+          <p class="mt-1 text-meta text-muted">Décocher masque une règle ici, sans toucher à tes abonnements.</p>
 
           <div class="mt-3 flex flex-wrap gap-2 border-t border-muted pt-3">
             <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" label="Modifier" @click="openEdit()" />
