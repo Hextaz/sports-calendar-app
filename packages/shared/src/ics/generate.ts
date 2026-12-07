@@ -110,6 +110,8 @@ export function generateIcs(calendar: IcsCalendar): string {
     lines.push(`REFRESH-INTERVAL;VALUE=DURATION:${duration}`, `X-PUBLISHED-TTL:${duration}`);
   }
   if (calendar.color) {
+    // invariant guard, not input validation: the colour comes from FilterRuleSchema or RULE_PALETTE,
+    // so a bad value is a bug; failing loudly beats emitting a property clients would misread
     if (!/^#[0-9a-fA-F]{6}$/.test(calendar.color)) throw new Error(`invalid calendar color: ${calendar.color}`);
     lines.push(`X-APPLE-CALENDAR-COLOR:${calendar.color.toUpperCase()}`);
   }

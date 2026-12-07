@@ -279,6 +279,25 @@ describe('findEvents (filter engine)', () => {
     expect(byStatus(reversed, 'scheduled')).toEqual(['rlcs', 'kc']);
   });
 
+  it('ICS-10: firstRuleId keeps only the events whose first matching rule is that rule, before the limit', async () => {
+    // the race (day 5) is the latest event: with the whole programme cut at `limit`, it would be lost
+    const rules = cfg({
+      rules: [
+        { id: 'race', disciplines: ['f1'], includeTags: ['race'] },
+        { id: 'all', disciplines: ['rl', 'cod', 'f1'] },
+      ],
+    });
+    const race = await findEvents(db, rules, { ...window(), limit: 1, firstRuleId: 'race' });
+    expect(race.map((e) => e.tags)).toEqual([['race']]);
+
+    const all = await findEvents(db, rules, { ...window(), firstRuleId: 'all' });
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((e) => e.matchedRuleIds[0] === 'all')).toBe(true);
+    expect(all.some((e) => e.tags.includes('race'))).toBe(false);
+
+    expect(await findEvents(db, rules, { ...window(), firstRuleId: 'deleted' })).toEqual([]);
+  });
+
   it('filters by participant country', async () => {
     const res = await findEvents(db, cfg({ rules: [{ id: 'ca', countries: ['CA'] }] }), window());
     expect(res).toHaveLength(1);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { describeRule, describeRuleKind, filterOnlyConfig, overlapCount, ruleColor, ruleFeedEvents, type CalendarViewConfig, type EventView } from '@sc/shared';
+import { describeRule, describeRuleKind, filterOnlyConfig, overlapCount, ruleColor, ruleFeedEvents, ruleFeedName, type CalendarViewConfig, type EventView } from '@sc/shared';
 
 const open = defineModel<boolean>('open', { default: false });
 const props = defineProps<{ slug: string; name: string; config: CalendarViewConfig }>();
@@ -29,7 +29,7 @@ const rules = computed(() =>
         label,
         kind: describeRuleKind(rule, names.value),
         color: ruleColor(rule, index),
-        links: ruleUrls(props.slug, rule.id, `${props.name} · ${label}`),
+        links: ruleUrls(props.slug, rule.id, ruleFeedName(props.name, rule, names.value)),
       };
     }),
 );
@@ -130,7 +130,7 @@ function plural(n: number, word: string) {
             color="warning"
             variant="subtle"
             icon="i-lucide-circle-alert"
-            :title="`${plural(overlaps, 'match')} ${overlaps > 1 ? 'sont' : 'est'} dans plusieurs de tes règles${overlapExample ? ` (ex. ${overlapExample})` : ''}`"
+            :title="`${plural(overlaps, 'événement')} ${overlaps > 1 ? 'sont' : 'est'} dans plusieurs de tes règles${overlapExample ? ` (ex. ${overlapExample})` : ''}`"
             :description="`${overlaps > 1 ? 'Ils n\'apparaîtront' : 'Il n\'apparaîtra'} qu'une fois : dans le flux de la règle placée en premier.`"
           />
         </template>

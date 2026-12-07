@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { FilterRule } from './contracts/filters.ts';
+import type { CalendarViewConfig, FilterRule } from './contracts/filters.ts';
+import { ruleColor } from './palette.ts';
 import { describeRule, type EventView, type RuleNames } from './present.ts';
 
 /**
@@ -9,6 +10,8 @@ import { describeRule, type EventView, type RuleNames } from './present.ts';
 
 /**
  * Events of the feed of `ruleId`: those whose FIRST matching rule (config order, FLT-10) is `ruleId`.
+ * Client-side counterpart of `findEvents({ firstRuleId })` (the feed itself filters in SQL, ICS-10),
+ * used for the per-rule counts of the subscription window.
  * An event matching several rules is in one rule feed only, so subscribing to every feed never
  * shows it twice (ICS-08). An unknown or deleted rule gets no event (ICS-07).
  */
@@ -46,4 +49,20 @@ export function parseRuleFeedFile(raw: string): string | null {
 /** `X-WR-CALNAME` of a rule feed: "<programme> · <rule>". */
 export function ruleFeedName(viewName: string, rule: FilterRule, names: RuleNames): string {
   return `${viewName} · ${describeRule(rule, names)}`;
+}
+
+export type RuleFeed =
+  | { kind: 'rule'; ruleId: string; name: string; color: string }
+  | { kind: 'removed'; name: string };
+
+/**
+ * What the feed of `ruleId` serves. The first rule of that id wins (FLT-13), with its colour
+ * as in the app. A rule missing from the programme is not an error (ICS-07): its subscribers get
+ * a valid empty calendar, named so it cannot be mistaken for the combined feed.
+ */
+export function resolveRuleFeed(viewName: string, config: Pick<CalendarViewConfig, 'rules'>, ruleId: string, names: RuleNames): RuleFeed {
+  const index = config.rules.findIndex((r) => r.id === ruleId);
+  const rule = config.rules[index];
+  if (!rule) return { kind: 'removed', name: `${viewName} · règle supprimée` };
+  return { kind: 'rule', ruleId, name: ruleFeedName(viewName, rule, names), color: ruleColor(rule, index) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterRule } from './contracts/filters.ts';
-import { overlapCount, parseRuleFeedFile, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
+import { overlapCount, parseRuleFeedFile, resolveRuleFeed, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
 import { generateIcs } from './ics/generate.ts';
 import { toIcsEvent, type EventView } from './present.ts';
 
@@ -96,5 +96,29 @@ describe('ruleFeedName', () => {
 
   it('describes a rule without label', () => {
     expect(ruleFeedName('Mon programme', rule('foot'), names)).toBe('Mon programme · Football');
+  });
+});
+
+describe('resolveRuleFeed', () => {
+  const names = { disciplines: { football: 'Football' } };
+  const rules = [rule('psg', { label: 'PSG', color: '#123456' }), rule('foot'), rule('psg', { label: 'Doublon' })];
+
+  it('resolves a rule of the programme with its name and colour', () => {
+    expect(resolveRuleFeed('Mon programme', { rules }, 'psg', names)).toEqual({
+      kind: 'rule',
+      ruleId: 'psg',
+      name: 'Mon programme · PSG',
+      color: '#123456',
+    });
+    // no stored colour: the palette colour of its position, as in the app
+    expect(resolveRuleFeed('Mon programme', { rules }, 'foot', names)).toEqual({ kind: 'rule', ruleId: 'foot', name: 'Mon programme · Football', color: '#7C3AED' });
+  });
+
+  it('FLT-13: a duplicated id resolves to the first rule of that id', () => {
+    expect(resolveRuleFeed('Mon programme', { rules }, 'psg', names)).toMatchObject({ name: 'Mon programme · PSG' });
+  });
+
+  it('ICS-07: a rule missing from the programme is an empty feed named as removed, not an error', () => {
+    expect(resolveRuleFeed('Mon programme', { rules }, 'deleted-rule', names)).toEqual({ kind: 'removed', name: 'Mon programme · règle supprimée' });
   });
 });

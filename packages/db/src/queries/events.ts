@@ -79,6 +79,12 @@ export interface FindEventsOptions {
   /** Keep cancelled events (needed by .ics so calendars delete them). */
   includeCancelled?: boolean;
   limit?: number;
+  /**
+   * Feed of one rule (#9, ICS-08/ICS-10): only the events whose FIRST matching rule is this id.
+   * Filtered in SQL, so `limit` applies to that rule alone and a broad rule of the same programme
+   * cannot push the events of a narrow one out of its own feed.
+   */
+  firstRuleId?: string;
 }
 
 interface EventRow extends Record<string, unknown> {
@@ -129,6 +135,14 @@ function rowsOf<T>(res: unknown): T[] {
 export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindEventsOptions): Promise<EventView[]> {
   const limit = Math.min(opts.limit ?? 2000, 5000);
   const statusFilter = opts.includeCancelled ? sql`true` : sql`e.status <> 'cancelled'`;
+  let ruleFilter = configToSql(config);
+  if (opts.firstRuleId !== undefined) {
+    const own = config.rules.filter((r) => r.id === opts.firstRuleId);
+    if (!own.length) return [];
+    // plain OR of the rule's own conditions keeps the indexes usable; the array check excludes
+    // events claimed by an earlier rule, exactly as matchedRuleIds[0] does
+    ruleFilter = sql`${configToSql({ ...config, rules: own })} and (${matchedRulesSql(config)})[1] = ${opts.firstRuleId}`;
+  }
 
   const res = await db.execute(sql`
     select e.id, d.slug as discipline, s.slug as series_slug, s.name as series_name,
@@ -143,7 +157,7 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
       and e.start_at >= ${opts.from.toISOString()}::timestamptz
       and e.start_at < ${opts.to.toISOString()}::timestamptz
       and ${statusFilter}
-      and ${configToSql(config)}
+      and ${ruleFilter}
     order by e.start_at asc, e.id asc
     limit ${limit}
   `);

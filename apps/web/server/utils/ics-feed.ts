@@ -10,16 +10,17 @@ export async function feedView(slug: string): Promise<ViewRecord> {
 }
 
 /**
- * Events of a subscription feed. Cancelled events are included (STATUS:CANCELLED)
- * so calendar apps remove them.
+ * Events of a subscription feed: the whole programme, or with `firstRuleId` the feed of one rule
+ * (filtered in SQL, ICS-10). Cancelled events are included (STATUS:CANCELLED) so calendar apps remove them.
  */
-export function feedEvents(view: ViewRecord): Promise<EventView[]> {
+export function feedEvents(view: ViewRecord, firstRuleId?: string): Promise<EventView[]> {
   const now = Date.now();
   return findEvents(useDb(), view.config, {
     from: new Date(now - 14 * 86_400_000),
     to: new Date(now + 240 * 86_400_000),
     includeCancelled: true,
     limit: 5000,
+    firstRuleId,
   });
 }
 

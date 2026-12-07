@@ -1,4 +1,4 @@
-import { DISCIPLINES, parseRuleFeedFile, ruleColor, ruleFeedEvents, ruleFeedName } from '@sc/shared';
+import { DISCIPLINES, parseRuleFeedFile, resolveRuleFeed } from '@sc/shared';
 
 const names = { disciplines: Object.fromEntries(DISCIPLINES.map((d) => [d.slug, d.name])) };
 
@@ -15,15 +15,8 @@ export default defineEventHandler(async (event) => {
   if (ruleId === null) throw createError({ statusCode: 400, statusMessage: 'invalid rule feed' });
 
   const view = await feedView(slug);
-  const index = view.config.rules.findIndex((r) => r.id === ruleId);
-  const rule = view.config.rules[index];
-  if (!rule) {
-    return sendIcsFeed(event, { name: view.name, filename: `${slug}-regle.ics`, events: [] });
-  }
-  return sendIcsFeed(event, {
-    name: ruleFeedName(view.name, rule, names),
-    filename: `${slug}-regle.ics`,
-    color: ruleColor(rule, index),
-    events: ruleFeedEvents(await feedEvents(view), ruleId),
-  });
+  const feed = resolveRuleFeed(view.name, view.config, ruleId, names);
+  const filename = `${slug}-regle.ics`;
+  if (feed.kind === 'removed') return sendIcsFeed(event, { name: feed.name, filename, events: [] });
+  return sendIcsFeed(event, { name: feed.name, filename, color: feed.color, events: await feedEvents(view, feed.ruleId) });
 });

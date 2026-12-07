@@ -146,13 +146,13 @@ export function useCalendars() {
     };
   }
 
-  function urls(slug: string, name = '') {
+  function urls(slug: string, name: string) {
     const base = useRuntimeConfig().public.appUrl.replace(/\/$/, '');
     return { ...feedLinks(`/ics/${slug}.ics`, name), share: `${base}/v/${slug}` };
   }
 
   /** The rule id is URL-encoded (any character is allowed in a stored rule id, ICS-09). */
-  function ruleUrls(slug: string, ruleId: string, name = '') {
+  function ruleUrls(slug: string, ruleId: string, name: string) {
     return feedLinks(`/ics/${slug}/${ruleFeedFile(ruleId)}`, name);
   }
 
