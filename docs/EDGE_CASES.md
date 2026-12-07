@@ -70,6 +70,9 @@ Ce document consigne les **cas limites**, **invariants d'intégrité des donnée
 | **ICS-04** | Événement annulé. | `STATUS:CANCELLED` émis pour que l'agenda le retire. | ✅ `generate.test.ts › emits cancelled events so subscribed calendars remove them` |
 | **ICS-05** | UID d'un événement. | `${event.id}@${domaine}`, stable dans le temps. | ✅ `present.test.ts › maps status, uid and stream url` |
 | **ICS-06** | Vue inconnue. | `404`, pas de calendrier vide. | 🛡️ `server/routes/ics/[file].get.ts`, testé manuellement |
+| **ICS-07** | Règle retirée du programme alors que des agendas sont abonnés à son flux (`/ics/<slug>/<règle>.ics`, #9). | Calendrier vide **valide** (`200`, sans `VEVENT`) pour que les agendas retirent ses événements ; une vue inconnue reste en `404` (ICS-06). | ✅ `feeds.test.ts › ICS-07: a rule missing from the programme gets no event…` + 🛡️ `server/routes/ics/[slug]/[rule].get.ts` |
+| **ICS-08** | Événement correspondant à plusieurs règles, flux par règle. | Présent uniquement dans le flux de la **première** règle (`matchedRuleIds[0]`, FLT-10) ; si l'ordre des règles change, il passe d'un flux à l'autre avec le même UID, sans doublon. Le flux combiné le contient une fois. | ✅ `feeds.test.ts › ICS-08: an event in two rules appears in one feed only…` |
+| **ICS-09** | Id de règle avec caractères spéciaux (`/`, espace, accent, `.ics`, `%`) — `FilterRuleSchema.id` volontairement non durci. | Encodé (`encodeURIComponent`) dans l'URL, décodé une fois côté serveur, longueur 1-64 validée par Zod, comparé exactement ; encodage invalide ou id hors bornes → `400`. | ✅ `feeds.test.ts › ICS-09: special characters round-trip…`, `› ICS-09: rejects…` |
 
 ## 4. 🎛️ Filtres & présentation (`packages/db/src/queries/events.ts`, `packages/shared`)
 

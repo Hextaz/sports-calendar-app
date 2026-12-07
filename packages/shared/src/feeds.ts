@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import type { FilterRule } from './contracts/filters.ts';
+import { describeRule, type EventView, type RuleNames } from './present.ts';
+
+/**
+ * One .ics feed per rule (#9): calendar apps apply a single colour per subscription,
+ * so a feed per rule is the only way to keep the rule colours in Google, Apple or Outlook.
+ */
+
+/**
+ * Events of the feed of `ruleId`: those whose FIRST matching rule (config order, FLT-10) is `ruleId`.
+ * An event matching several rules is in one rule feed only, so subscribing to every feed never
+ * shows it twice (ICS-08). An unknown or deleted rule gets no event (ICS-07).
+ */
+export function ruleFeedEvents(events: readonly EventView[], ruleId: string): EventView[] {
+  return events.filter((e) => e.matchedRuleIds[0] === ruleId);
+}
+
+/** Events matching several distinct rules: shown once only, in the feed of the first one. */
+export function overlapCount(events: readonly EventView[]): number {
+  return events.filter((e) => new Set(e.matchedRuleIds).size > 1).length;
+}
+
+/** Same bound as `FilterRuleSchema.id`, which is deliberately not narrowed (stored views). */
+const RuleIdSchema = z.string().min(1).max(64);
+
+/** Last path segment of a rule feed URL: the rule id, URL-encoded (any character allowed), + `.ics`. */
+export function ruleFeedFile(ruleId: string): string {
+  return `${encodeURIComponent(ruleId)}.ics`;
+}
+
+/** Inverse of `ruleFeedFile` on the raw (still encoded) path segment; null if malformed (ICS-09). */
+export function parseRuleFeedFile(raw: string): string | null {
+  if (!raw.endsWith('.ics')) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw.slice(0, -'.ics'.length));
+  } catch {
+    // malformed percent-encoding: not a URL this app produced
+    return null;
+  }
+  const parsed = RuleIdSchema.safeParse(decoded);
+  return parsed.success ? parsed.data : null;
+}
+
+/** `X-WR-CALNAME` of a rule feed: "<programme> · <rule>". */
+export function ruleFeedName(viewName: string, rule: FilterRule, names: RuleNames): string {
+  return `${viewName} · ${describeRule(rule, names)}`;
+}

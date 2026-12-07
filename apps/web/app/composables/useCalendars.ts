@@ -1,4 +1,4 @@
-import type { CalendarViewConfig } from '@sc/shared';
+import { ruleFeedFile, type CalendarViewConfig } from '@sc/shared';
 
 export interface LocalCalendar {
   slug: string;
@@ -133,17 +133,28 @@ export function useCalendars() {
     persist();
   }
 
-  function urls(slug: string) {
+  /** Subscription links of a feed: combined (`/ics/<slug>.ics`) or one rule (`/ics/<slug>/<rule>.ics`, #9). */
+  function feedLinks(path: string, name: string) {
     const base = useRuntimeConfig().public.appUrl.replace(/\/$/, '');
-    const ics = `${base}/ics/${slug}.ics`;
+    const ics = `${base}${path}`;
     const webcal = ics.replace(/^https?:/, 'webcal:');
     return {
       ics,
       webcal,
       google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`,
-      share: `${base}/v/${slug}`,
+      outlook: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(ics)}&name=${encodeURIComponent(name)}`,
     };
   }
 
-  return { calendars, active, activeSlug, ready, load, save, remove, duplicate, select, syncWithAccount, forgetAccountCalendars, urls };
+  function urls(slug: string, name = '') {
+    const base = useRuntimeConfig().public.appUrl.replace(/\/$/, '');
+    return { ...feedLinks(`/ics/${slug}.ics`, name), share: `${base}/v/${slug}` };
+  }
+
+  /** The rule id is URL-encoded (any character is allowed in a stored rule id, ICS-09). */
+  function ruleUrls(slug: string, ruleId: string, name = '') {
+    return feedLinks(`/ics/${slug}/${ruleFeedFile(ruleId)}`, name);
+  }
+
+  return { calendars, active, activeSlug, ready, load, save, remove, duplicate, select, syncWithAccount, forgetAccountCalendars, urls, ruleUrls };
 }
