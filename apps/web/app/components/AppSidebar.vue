@@ -1,16 +1,14 @@
 <script setup lang="ts">
-const { calendars, active, ready, select, save } = useCalendars();
+import { describeRule, describeRuleKind } from '@sc/shared';
+
+const { calendars, active, ready, save } = useCalendars();
 const { openNew, openEdit, subscribeOpen } = usePanels();
 const toast = useToast();
 
 const { data: disciplines } = useDisciplines();
 const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.value ?? []).map((d) => [d.slug, d.name])) }));
 
-const calendarItems = computed(() => calendars.value.map((c) => ({ label: c.name, value: c.slug })));
-const activeSlug = computed({
-  get: () => active.value?.slug,
-  set: (v) => v && select(String(v)),
-});
+const { items: calendarItems, selected: activeSlug } = useCalendarSwitch();
 
 const savingSpoiler = ref(false);
 async function setAntiSpoiler(value: boolean) {
@@ -34,7 +32,7 @@ async function setAntiSpoiler(value: boolean) {
         <section class="rounded-card border border-default bg-default p-4">
           <div class="mb-3 flex items-center justify-between gap-2">
             <h2 class="section-title">Ce que je suis</h2>
-            <UButton size="sm" variant="ghost" icon="i-lucide-plus" label="Ajouter" class="-mr-2" @click="openEdit" />
+            <UButton size="sm" variant="ghost" icon="i-lucide-plus" label="Ajouter" class="-mr-2" @click="openEdit({ addRule: true })" />
           </div>
 
           <div v-if="calendars.length > 1" class="mb-3 flex items-center gap-1">
@@ -53,7 +51,7 @@ async function setAntiSpoiler(value: boolean) {
           </ul>
 
           <div class="mt-3 flex flex-wrap gap-2 border-t border-muted pt-3">
-            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" label="Modifier" @click="openEdit" />
+            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" label="Modifier" @click="openEdit()" />
             <UButton v-if="calendars.length === 1" size="sm" color="neutral" variant="ghost" icon="i-lucide-plus" label="Nouveau calendrier" @click="openNew()" />
           </div>
         </section>
@@ -62,13 +60,13 @@ async function setAntiSpoiler(value: boolean) {
           <div class="flex items-start justify-between gap-3">
             <div>
               <h2 class="text-sm font-semibold text-highlighted">Anti-spoiler</h2>
-              <p class="mt-0.5 text-[13px] text-muted">Masque les scores, ici et dans l'agenda.</p>
+              <p class="mt-0.5 text-meta text-muted">Masque les scores, ici et dans l'agenda.</p>
             </div>
             <USwitch :model-value="active.config.antiSpoiler" :loading="savingSpoiler" :disabled="savingSpoiler" aria-label="Mode anti-spoiler" @update:model-value="setAntiSpoiler" />
           </div>
           <div class="mt-3 border-t border-muted pt-3">
             <h2 class="text-sm font-semibold text-highlighted">Flux .ics</h2>
-            <p class="mt-0.5 text-[13px] text-muted">Ton agenda se met à jour tout seul quand les horaires changent.</p>
+            <p class="mt-0.5 text-meta text-muted">Ton agenda se met à jour tout seul quand les horaires changent.</p>
             <UButton size="sm" variant="link" label="Gérer les abonnements" class="mt-1 px-0" @click="subscribeOpen = true" />
           </div>
         </section>
@@ -76,7 +74,7 @@ async function setAntiSpoiler(value: boolean) {
 
       <section v-else-if="ready" class="rounded-card border border-default bg-default p-4">
         <h2 class="section-title mb-2">Ce que je suis</h2>
-        <p class="text-[13px] text-muted">Rien pour l'instant. Ajoute une équipe, une compétition ou un sport pour composer ton programme.</p>
+        <p class="text-meta text-muted">Rien pour l'instant. Ajoute une équipe, une compétition ou un sport pour composer ton programme.</p>
         <UButton size="sm" icon="i-lucide-plus" label="Ajouter" class="mt-3" @click="openNew()" />
       </section>
 

@@ -40,6 +40,11 @@
   --color-slate-900: #0F172A;
   --color-slate-950: #020617;
 
+  /* Secondary text (docs/design/README.md « Typographie »): `text-meta`. */
+  --text-meta: 13px;
+
+  /* Radii and shadows of the design. `slot`, `dialog` and the shadows are not
+     used yet: week/month slots (#11) and the match dialog (#12) build on them. */
   --radius-slot: 8px;
   --radius-control: 10px;
   --radius-card: 12px;
@@ -74,7 +79,7 @@ body {
 }
 
 @utility section-title {
-  font-size: 13px;
+  font-size: var(--text-meta);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;

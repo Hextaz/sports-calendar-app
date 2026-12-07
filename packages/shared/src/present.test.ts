@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CalendarViewConfigSchema, FilterRuleSchema } from './contracts/filters.ts';
-import { applyAntiSpoiler, estimatedEnd, eventSummary, toIcsEvent, type EventView } from './present.ts';
+import { applyAntiSpoiler, describeRule, describeRuleKind, estimatedEnd, eventSummary, toIcsEvent, type EventView } from './present.ts';
 
 const match: EventView = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -80,5 +80,28 @@ describe('filter schemas', () => {
 
   it('rejects malformed refs', () => {
     expect(FilterRuleSchema.safeParse({ id: 'x', participants: ['137632'] }).success).toBe(false);
+  });
+});
+
+describe('describeRuleKind / describeRule', () => {
+  const names = { disciplines: { lol: 'League of Legends', f1: 'Formule 1' } };
+  const rule = (r: Record<string, unknown>) => FilterRuleSchema.parse({ id: 'r', ...r });
+
+  it('names the most specific criterion first, then the sports', () => {
+    expect(describeRuleKind(rule({ participants: ['pandascore:1'], organizations: ['karmine-corp'], disciplines: ['lol'] }), names)).toBe('Équipe · League of Legends');
+    expect(describeRuleKind(rule({ organizations: ['karmine-corp'], series: ['lec'] }), names)).toBe('Club esport');
+    expect(describeRuleKind(rule({ series: ['lec'], countries: ['FR'] }), names)).toBe('Compétition');
+    expect(describeRuleKind(rule({ competitions: ['pandascore:9'] }), names)).toBe('Compétition');
+    expect(describeRuleKind(rule({ countries: ['FR'], disciplines: ['f1'] }), names)).toBe('Pays · Formule 1');
+    expect(describeRuleKind(rule({ disciplines: ['f1'] }), names)).toBe('Discipline · Formule 1');
+  });
+
+  it('falls back to the slug for a discipline missing from the catalogue', () => {
+    expect(describeRuleKind(rule({ disciplines: ['cs2'] }), names)).toBe('Discipline · cs2');
+  });
+
+  it('prefers the label, else lists the criteria', () => {
+    expect(describeRule(rule({ label: 'Karmine Corp', organizations: ['karmine-corp'] }), names)).toBe('Karmine Corp');
+    expect(describeRule(rule({ participants: ['pandascore:1', 'pandascore:2'], disciplines: ['lol'] }), names)).toBe('2 équipe(s) · League of Legends');
   });
 });

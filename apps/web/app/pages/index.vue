@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import type { FilterRule } from '@sc/shared';
 
-const { calendars, active, ready, select } = useCalendars();
-const { loggedIn } = useUserSession();
-const providers = computed(() => String(useRuntimeConfig().public.authProviders || '').split(',').filter(Boolean));
+const { calendars, active, ready } = useCalendars();
+const { loggedIn, providers } = useAccount();
 
 const { openNew, openEdit } = usePanels();
 
 // On mobile the left column is hidden: the calendar switch lives in the page header.
-const calendarItems = computed(() => calendars.value.map((c) => ({ label: c.name, value: c.slug })));
-const activeSlug = computed({
-  get: () => active.value?.slug,
-  set: (v) => v && select(String(v)),
-});
+const { items: calendarItems, selected: activeSlug } = useCalendarSwitch();
 
 const PRESETS: Array<{ label: string; icon: string; rules: FilterRule[] }> = [
   { label: 'F1 sans essais libres', icon: 'i-lucide-flag', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
@@ -55,7 +50,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
           <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted" :class="{ 'max-md:hidden': calendars.length > 1 }">{{ active.name }}</h1>
           <USelect v-if="calendars.length > 1" v-model="activeSlug" :items="calendarItems" size="lg" class="min-w-0 flex-1 md:hidden" aria-label="Calendrier affiché" />
           <div class="flex gap-1 md:hidden">
-            <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier le calendrier" @click="openEdit" />
+            <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier le calendrier" @click="openEdit()" />
             <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Nouveau calendrier" @click="openNew()" />
           </div>
         </div>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { CalendarViewConfig, FilterRule } from '@sc/shared';
+import { describeRule, type CalendarViewConfig, type FilterRule } from '@sc/shared';
 import type { LocalCalendar } from '~/composables/useCalendars';
 
 const open = defineModel<boolean>('open', { default: false });
-const props = defineProps<{ calendar?: LocalCalendar | null; preset?: { name: string; rules: FilterRule[] } | null }>();
+const props = defineProps<{ calendar?: LocalCalendar | null; preset?: { name: string; rules: FilterRule[] } | null; addRule?: boolean }>();
 const emit = defineEmits<{ saved: [calendar: LocalCalendar] }>();
 
 const { save, remove } = useCalendars();
@@ -25,6 +25,7 @@ watch(
     color.value = c?.color ?? CALENDAR_COLORS[0]!;
     antiSpoiler.value = c?.config.antiSpoiler ?? false;
     rules.value = structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? []));
+    wizardOpen.value = props.addRule ?? false;
   },
   { immediate: true },
 );

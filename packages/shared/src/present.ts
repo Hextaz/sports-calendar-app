@@ -1,5 +1,6 @@
 import { getDiscipline } from './contracts/disciplines.ts';
 import type { EventKind, EventStatus, Stream } from './contracts/event.ts';
+import type { FilterRule } from './contracts/filters.ts';
 import type { IcsEvent } from './ics/generate.ts';
 
 /** Read model returned by the API and consumed by the PWA and the .ics feed. */
@@ -111,4 +112,39 @@ export function toIcsEvent(event: EventView, domain: string): IcsEvent {
     status,
     categories: [getDiscipline(event.discipline)?.name ?? event.discipline, event.series.name],
   };
+}
+
+/** Display names used to describe a rule (catalogue loaded by the client). */
+export interface RuleNames {
+  disciplines: Record<string, string>;
+}
+
+/** Short human description of a rule, used in chips and the left column. */
+export function describeRule(rule: FilterRule, names: RuleNames): string {
+  if (rule.label) return rule.label;
+  const parts: string[] = [];
+  if (rule.organizations?.length) parts.push(rule.organizations.join(', '));
+  if (rule.participants?.length) parts.push(`${rule.participants.length} équipe(s)`);
+  if (rule.series?.length) parts.push(`${rule.series.length} compétition(s)`);
+  if (rule.countries?.length) parts.push(rule.countries.join(', '));
+  if (rule.disciplines?.length) parts.push(rule.disciplines.map((d) => names.disciplines[d] ?? d).join(', '));
+  return parts.join(' · ') || 'Règle';
+}
+
+/**
+ * Secondary line of a rule in the left column: what it follows, then its sports.
+ * The most specific criterion wins (a team rule may also list its discipline).
+ */
+export function describeRuleKind(rule: FilterRule, names: RuleNames): string {
+  const kind = rule.participants?.length
+    ? 'Équipe'
+    : rule.organizations?.length
+      ? 'Club esport'
+      : rule.series?.length || rule.competitions?.length
+        ? 'Compétition'
+        : rule.countries?.length
+          ? 'Pays'
+          : 'Discipline';
+  const sports = (rule.disciplines ?? []).map((d) => names.disciplines[d] ?? d);
+  return [kind, ...sports].join(' · ');
 }

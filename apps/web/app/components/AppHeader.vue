@@ -38,7 +38,7 @@ async function share() {
       </NuxtLink>
 
       <div class="hidden flex-1 justify-center md:flex">
-        <div role="group" aria-label="Affichage" class="flex rounded-[10px] bg-elevated p-1">
+        <div role="group" aria-label="Affichage" class="flex rounded-control bg-elevated p-1">
           <button
             v-for="v in VIEWS"
             :key="v.value"
