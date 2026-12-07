@@ -1,6 +1,7 @@
 <script setup lang="ts">
-const { load, syncWithAccount } = useCalendars();
+const { load, syncWithAccount, active } = useCalendars();
 const { loggedIn } = useUserSession();
+const { editorOpen, editing, preset, subscribeOpen } = usePanels();
 const toast = useToast();
 const route = useRoute();
 
@@ -21,8 +22,16 @@ watch(loggedIn, async (now, before) => {
   <UApp>
     <NuxtPwaManifest />
     <AppHeader />
-    <main class="mx-auto w-full max-w-3xl px-4 pb-24 pt-4">
-      <NuxtPage />
-    </main>
+    <div class="pb-20 md:pb-0">
+      <NuxtLayout>
+        <NuxtPage />
+      </NuxtLayout>
+    </div>
+    <AppBottomNav />
+
+    <ClientOnly>
+      <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" />
+      <SubscribeModal v-if="active" v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" />
+    </ClientOnly>
   </UApp>
 </template>

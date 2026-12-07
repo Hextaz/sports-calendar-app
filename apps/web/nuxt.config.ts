@@ -13,16 +13,15 @@ export default defineNuxtConfig({
       title: 'Sports Calendar',
       meta: [
         { name: 'description', content: 'Ton programme sport & esport : F1, foot, rugby, biathlon, LoL, RL, CoD… dans un seul calendrier.' },
-        { name: 'theme-color', content: '#0b0f19' },
+        { name: 'theme-color', content: '#FFFFFF' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' }],
     },
   },
 
-  colorMode: { preference: 'dark' },
-
-  // System font stack: no third-party font download at build or run time.
-  ui: { fonts: false },
+  // Light theme only in v1 (docs/design/README.md). Inter is bundled through
+  // @fontsource/inter (main.css): no third-party font download at build or run time.
+  ui: { fonts: false, colorMode: false },
 
   runtimeConfig: {
     databaseUrl: '',
@@ -54,8 +53,8 @@ export default defineNuxtConfig({
       short_name: 'SportsCal',
       description: 'Ton programme sport & esport dans un seul calendrier',
       lang: 'fr',
-      theme_color: '#0b0f19',
-      background_color: '#0b0f19',
+      theme_color: '#FFFFFF',
+      background_color: '#F8FAFC',
       display: 'standalone',
       start_url: '/',
       icons: [

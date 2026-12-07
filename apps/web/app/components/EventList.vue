@@ -47,7 +47,7 @@ const groups = computed(() => {
       <USkeleton v-for="i in 5" :key="i" class="h-16 w-full" />
     </div>
     <section v-for="g in groups" :key="g.key">
-      <h2 class="sticky top-14 z-10 -mx-1 mb-2 bg-default/90 px-1 py-1 text-sm font-semibold text-toned first-letter:uppercase backdrop-blur">
+      <h2 class="sticky top-(--ui-header-height) z-10 -mx-1 mb-2 bg-default/90 px-1 py-1 text-sm font-semibold text-toned first-letter:uppercase backdrop-blur">
         {{ g.label }}
         <span class="ml-1 font-normal text-muted">({{ g.items.length }})</span>
       </h2>

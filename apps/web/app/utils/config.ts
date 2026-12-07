@@ -1,4 +1,4 @@
-import type { CalendarViewConfig, FilterRule } from '@sc/shared';
+import { RULE_PALETTE, type CalendarViewConfig, type FilterRule } from '@sc/shared';
 
 /** base64url(JSON) — the format expected by GET /api/events?c= */
 export function encodeConfig(config: CalendarViewConfig): string {
@@ -28,7 +28,8 @@ export const DISCIPLINE_COLORS: Record<string, string> = {
   ow: '#f97316',
 };
 
-export const CALENDAR_COLORS = ['#6366f1', '#22c55e', '#ef4444', '#f59e0b', '#06b6d4', '#ec4899', '#a855f7', '#84cc16'];
+/** Colours offered for a calendar: the rule palette of @sc/shared (docs/design/README.md). */
+export const CALENDAR_COLORS: readonly string[] = RULE_PALETTE.map((c) => c.base);
 
 export const TAG_LABELS: Record<string, string> = {
   testing: 'Essais hivernaux',
@@ -78,4 +79,19 @@ export function describeRule(rule: FilterRule, names: { disciplines: Record<stri
   if (rule.countries?.length) parts.push(rule.countries.join(', '));
   if (rule.disciplines?.length) parts.push(rule.disciplines.map((d) => names.disciplines[d] ?? d).join(', '));
   return parts.join(' · ') || 'Règle';
+}
+
+/** Secondary line of a rule in the left column: what it follows, then its sports. */
+export function describeRuleKind(rule: FilterRule, names: { disciplines: Record<string, string> }): string {
+  const kind = rule.participants?.length
+    ? 'Équipe'
+    : rule.organizations?.length
+      ? 'Club esport'
+      : rule.series?.length || rule.competitions?.length
+        ? 'Compétition'
+        : rule.countries?.length
+          ? 'Pays'
+          : 'Discipline';
+  const sports = (rule.disciplines ?? []).map((d) => names.disciplines[d] ?? d);
+  return [kind, ...sports].join(' · ');
 }

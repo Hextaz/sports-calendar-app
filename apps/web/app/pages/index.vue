@@ -5,10 +5,14 @@ const { calendars, active, ready, select } = useCalendars();
 const { loggedIn } = useUserSession();
 const providers = computed(() => String(useRuntimeConfig().public.authProviders || '').split(',').filter(Boolean));
 
-const editorOpen = ref(false);
-const editing = ref<'new' | 'active'>('new');
-const preset = ref<{ name: string; rules: FilterRule[] } | null>(null);
-const subscribeOpen = ref(false);
+const { openNew, openEdit } = usePanels();
+
+// On mobile the left column is hidden: the calendar switch lives in the page header.
+const calendarItems = computed(() => calendars.value.map((c) => ({ label: c.name, value: c.slug })));
+const activeSlug = computed({
+  get: () => active.value?.slug,
+  set: (v) => v && select(String(v)),
+});
 
 const PRESETS: Array<{ label: string; icon: string; rules: FilterRule[] }> = [
   { label: 'F1 sans essais libres', icon: 'i-lucide-flag', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
@@ -19,30 +23,16 @@ const PRESETS: Array<{ label: string; icon: string; rules: FilterRule[] }> = [
   { label: 'Karmine Corp', icon: 'i-lucide-gamepad-2', rules: [{ id: 'kc', label: 'Karmine Corp', organizations: ['karmine-corp'], includeTbd: true }] },
 ];
 
-function openNew(p?: (typeof PRESETS)[number]) {
-  editing.value = 'new';
-  preset.value = p ? { name: p.label, rules: structuredClone(p.rules) } : null;
-  editorOpen.value = true;
+function startFrom(p: (typeof PRESETS)[number]) {
+  openNew({ name: p.label, rules: p.rules });
 }
-
-function openEdit() {
-  editing.value = 'active';
-  preset.value = null;
-  editorOpen.value = true;
-}
-
-const tabs = computed(() => calendars.value.map((c) => ({ label: c.name, value: c.slug })));
-const activeTab = computed({
-  get: () => active.value?.slug,
-  set: (v) => v && select(String(v)),
-});
 </script>
 
 <template>
   <div>
     <ClientOnly>
       <!-- Onboarding -->
-      <div v-if="ready && !calendars.length" class="flex flex-col gap-6 py-6">
+      <section v-if="ready && !calendars.length" class="flex flex-col gap-6 rounded-card border border-default bg-default p-5 md:p-8">
         <div>
           <h1 class="text-2xl font-bold">Ton programme sport & esport, au même endroit</h1>
           <p class="mt-2 text-muted">
@@ -52,27 +42,25 @@ const activeTab = computed({
         <div>
           <p class="mb-2 text-sm font-medium">Démarrer rapidement</p>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <UButton v-for="p in PRESETS" :key="p.label" :icon="p.icon" :label="p.label" color="neutral" variant="outline" block @click="openNew(p)" />
+            <UButton v-for="p in PRESETS" :key="p.label" :icon="p.icon" :label="p.label" color="neutral" variant="outline" block @click="startFrom(p)" />
           </div>
         </div>
         <UButton size="lg" icon="i-lucide-plus" label="Créer mon calendrier sur mesure" class="self-start" @click="openNew()" />
         <p v-if="!loggedIn && providers.length" class="text-sm text-muted">Connecte-toi pour retrouver tes calendriers sur tous tes appareils.</p>
-      </div>
+      </section>
 
-      <!-- Calendars -->
-      <div v-else-if="ready && active" class="flex flex-col gap-4">
-        <div class="flex items-center gap-2">
-          <UTabs v-if="tabs.length > 1" v-model="activeTab" :items="tabs" :content="false" size="sm" variant="link" class="min-w-0 flex-1 overflow-x-auto" />
-          <h1 v-else class="flex-1 truncate text-xl font-bold">{{ active.name }}</h1>
-          <UButton icon="i-lucide-plus" color="neutral" variant="ghost" aria-label="Nouveau calendrier" @click="openNew()" />
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="sm" label="Modifier" @click="openEdit" />
-          <UButton icon="i-lucide-calendar-plus" size="sm" label="Ajouter à mon agenda" @click="subscribeOpen = true" />
+      <!-- Current programme (Semaine / Mois arrive with #11) -->
+      <section v-else-if="ready && active" class="rounded-card border border-default bg-default p-4 md:p-5">
+        <div class="mb-4 flex items-center gap-2">
+          <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted" :class="{ 'max-md:hidden': calendars.length > 1 }">{{ active.name }}</h1>
+          <USelect v-if="calendars.length > 1" v-model="activeSlug" :items="calendarItems" size="lg" class="min-w-0 flex-1 md:hidden" aria-label="Calendrier affiché" />
+          <div class="flex gap-1 md:hidden">
+            <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier le calendrier" @click="openEdit" />
+            <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Nouveau calendrier" @click="openNew()" />
+          </div>
         </div>
         <Planning :key="active.slug" :config="active.config" />
-        <SubscribeModal v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" />
-      </div>
+      </section>
 
       <template #fallback>
         <div class="flex flex-col gap-2 py-6">
@@ -80,7 +68,5 @@ const activeTab = computed({
         </div>
       </template>
     </ClientOnly>
-
-    <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" />
   </div>
 </template>

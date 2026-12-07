@@ -38,9 +38,8 @@ function slotName(s: EventView['slots'][number]) {
 
 <template>
   <div
-    class="flex gap-3 rounded-lg border border-default bg-elevated/40 p-3"
+    class="flex gap-3 rounded-lg border border-default bg-default p-3"
     :class="{ 'opacity-60': event.status === 'finished' }"
-    :style="{ borderLeft: `3px solid ${color}` }"
   >
     <div class="w-14 shrink-0 text-sm font-semibold tabular-nums" :class="event.timeTbd ? 'text-muted' : ''">
       {{ time }}
