@@ -78,7 +78,7 @@ function plural(n: number, word: string) {
         variant="subtle"
         icon="i-lucide-circle-alert"
         title="Limite de 30 règles atteinte"
-        :description="`Ces règles n'ont pas été ajoutées et restent dans leur ancien calendrier : ${leftOut.map((l) => `${plural(l.count, 'règle')} de « ${l.name} »`).join(', ')}.`"
+        :description="`Ces règles n'ont pas été ajoutées et restent dans leur ancien calendrier : ${leftOut.map((l) => `${plural(l.count, 'règle')} de « ${l.name} »`).join(', ')}. Retire des règles de ton programme, puis ajoute-les depuis « Anciens flux » (dans « Ajouter à mon agenda »).`"
       />
     </template>
     <template #footer>

@@ -8,7 +8,7 @@ import { listOrganizations, listSeries, searchParticipants } from './queries/cat
 import { events } from './schema.ts';
 import { createTestDb } from './testing.ts';
 import { purgeCancelled, upsertEvents } from './upserter.ts';
-import { claimViews, createView, getView, listUserViews, mergeViews, updateView, upsertUserFromIdentity, ViewForbiddenError } from './views.ts';
+import { claimViews, createView, getView, listUserViews, mergeViews, updateView, upsertUserFromIdentity, ViewConflictError, ViewForbiddenError } from './views.ts';
 
 let handle: DbHandle;
 let db: Db;
@@ -436,6 +436,42 @@ describe('saved views', () => {
       const kept = await createView(db, { name: 'P', config: cfg('a') });
       const res = await mergeViews(db, { keep: { slug: kept.view.slug, editToken: kept.editToken }, others: [{ slug: 'gone', editToken: 'x' }] });
       expect(res?.legacy).toEqual([]);
+      expect(res?.skipped).toEqual([{ slug: 'gone', reason: 'missing' }]);
+    });
+
+    it('reports the calendars it skipped (gone or already legacy), so the device can catch up', async () => {
+      const kept = await createView(db, { name: 'P', config: cfg('a') });
+      const old = await createView(db, { name: 'Old', config: cfg('b') });
+      const fresh = await createView(db, { name: 'New', config: cfg('c') });
+      await mergeViews(db, { keep: { slug: kept.view.slug, editToken: kept.editToken }, others: [{ slug: old.view.slug, editToken: old.editToken }] });
+
+      const res = await mergeViews(db, {
+        keep: { slug: kept.view.slug, editToken: kept.editToken },
+        others: [
+          { slug: old.view.slug, editToken: old.editToken },
+          { slug: 'gone', editToken: 'x' },
+          { slug: fresh.view.slug, editToken: fresh.editToken },
+        ],
+      });
+      expect(res?.legacy).toEqual([fresh.view.slug]);
+      expect(res?.skipped).toEqual([
+        { slug: old.view.slug, reason: 'legacy' },
+        { slug: 'gone', reason: 'missing' },
+      ]);
+      expect(res?.view.config.rules.map((r) => r.id)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('refuses to keep a calendar that is already legacy, and changes nothing (the programme URL stays)', async () => {
+      const programme = await createView(db, { name: 'P', config: cfg('a') });
+      const old = await createView(db, { name: 'Old', config: cfg('b') });
+      await mergeViews(db, { keep: { slug: programme.view.slug, editToken: programme.editToken }, others: [{ slug: old.view.slug, editToken: old.editToken }] });
+
+      // a device with a stale list keeps the old calendar and offers the programme as "other"
+      await expect(
+        mergeViews(db, { keep: { slug: old.view.slug, editToken: old.editToken }, others: [{ slug: programme.view.slug, editToken: programme.editToken }] }),
+      ).rejects.toBeInstanceOf(ViewConflictError);
+      expect((await getView(db, old.view.slug))?.legacy).toBe(true);
+      expect((await getView(db, programme.view.slug))?.legacy).toBe(false);
     });
   });
 });

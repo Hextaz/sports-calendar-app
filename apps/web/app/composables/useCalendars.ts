@@ -26,9 +26,17 @@ interface StoredState {
 }
 
 const STORAGE_KEY = 'sc:calendars:v2';
-/** Before #10: several calendars and the one displayed. Migrated once into v2. */
+/**
+ * Before #10: several calendars and the one displayed. Migrated into v2, and
+ * still written alongside it: a rollback, an old tab or a cached PWA bundle reads
+ * v1, and anonymous edit tokens exist nowhere else (AUD-WEB-02).
+ */
 const V1_CALENDARS_KEY = 'sc:calendars:v1';
 const V1_ACTIVE_KEY = 'sc:active:v1';
+
+export interface AddOutcome extends Pick<MergePlan, 'overflow' | 'alreadyPresent'> {
+  added: number;
+}
 
 export interface MergeOutcome extends Pick<MergePlan, 'overflow' | 'alreadyPresent'> {
   merged: number;
@@ -38,11 +46,13 @@ function readStored(): StoredState {
   const v2 = localStorage.getItem(STORAGE_KEY);
   if (v2) return JSON.parse(v2) as StoredState;
   const v1 = localStorage.getItem(V1_CALENDARS_KEY);
-  const state: StoredState = { programme: localStorage.getItem(V1_ACTIVE_KEY), calendars: v1 ? (JSON.parse(v1) as LocalCalendar[]) : [] };
+  return { programme: localStorage.getItem(V1_ACTIVE_KEY), calendars: v1 ? (JSON.parse(v1) as LocalCalendar[]) : [] };
+}
+
+function writeStored(state: StoredState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  localStorage.removeItem(V1_CALENDARS_KEY);
-  localStorage.removeItem(V1_ACTIVE_KEY);
-  return state;
+  localStorage.setItem(V1_CALENDARS_KEY, JSON.stringify(state.calendars));
+  if (state.programme) localStorage.setItem(V1_ACTIVE_KEY, state.programme);
 }
 
 /**
@@ -57,12 +67,13 @@ export function useCalendars() {
   /** Preferred programme: kept by the merge, so that the calendar on screen stays. */
   const programmeSlug = useState<string | null>('programmeSlug', () => null);
   const ready = useState('calendarsReady', () => false);
+  /** Logged in: the local list was mirrored from the account in this session (the merge screen waits for it). */
+  const accountSynced = useState('calendarsAccountSynced', () => false);
   const { loggedIn } = useUserSession();
 
   function persist() {
     if (!import.meta.client) return;
-    const state: StoredState = { programme: programmeSlug.value, calendars: calendars.value };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    writeStored({ programme: programmeSlug.value, calendars: calendars.value });
   }
 
   function load() {
@@ -83,7 +94,12 @@ export function useCalendars() {
   const active = computed(() => current.value.find((c) => c.slug === programmeSlug.value) ?? current.value[0] ?? null);
   const legacyCalendars = computed(() => calendars.value.filter((c) => c.legacy));
   /** Calendars waiting to be merged into the programme (merge screen). */
-  const needsMerge = computed(() => current.value.length > 1);
+  /**
+   * Calendars waiting to be merged into the programme (merge screen). Logged in,
+   * only once the list mirrors the account: a stale list could keep a calendar
+   * already merged on another device (AUD-UPS-01).
+   */
+  const needsMerge = computed(() => current.value.length > 1 && (!loggedIn.value || accountSynced.value));
 
   function headers(cal?: LocalCalendar): Record<string, string> {
     return cal?.editToken ? { 'x-edit-token': cal.editToken } : {};
@@ -125,18 +141,21 @@ export function useCalendars() {
   }
 
   /**
-   * Add the rules of someone else's shared calendar to my programme (or start the
-   * programme with them). Rules beyond the 30-rule cap are reported (SEC-14).
+   * Add the rules of a calendar (someone else's shared one, or one of my legacy
+   * feeds) to my programme, or start the programme with them. Rules already there
+   * are skipped (WEB-08); rules beyond the 30-rule cap are reported (SEC-14).
    */
-  async function addToProgramme(view: { slug: string; name: string; color: string | null; config: CalendarViewConfig }): Promise<Pick<MergePlan, 'overflow' | 'alreadyPresent'>> {
+  async function addToProgramme(view: { slug: string; name: string; color: string | null; config: CalendarViewConfig }): Promise<AddOutcome> {
     const programme = active.value;
     if (!programme) {
       await save({ name: view.name, color: view.color, config: view.config });
-      return { overflow: [], alreadyPresent: 0 };
+      return { added: view.config.rules.length, overflow: [], alreadyPresent: 0 };
     }
     const plan = planMerge(programme.config, [{ slug: view.slug, config: view.config }]);
-    await save({ slug: programme.slug, name: programme.name, color: programme.color, config: plan.config });
-    return { overflow: plan.overflow, alreadyPresent: plan.alreadyPresent };
+    const added = plan.config.rules.length - programme.config.rules.length;
+    // nothing new: leave the programme as it is
+    if (added) await save({ slug: programme.slug, name: programme.name, color: programme.color, config: plan.config });
+    return { added, overflow: plan.overflow, alreadyPresent: plan.alreadyPresent };
   }
 
   /**
@@ -148,14 +167,23 @@ export function useCalendars() {
     const others = current.value.filter((c) => c.slug !== programme?.slug);
     if (!programme || !others.length) return { merged: 0, overflow: [], alreadyPresent: 0 };
     const ref = (c: LocalCalendar) => (c.editToken ? { slug: c.slug, editToken: c.editToken } : { slug: c.slug });
-    const res = await $fetch<{ view: ServerView; legacy: string[] } & Pick<MergePlan, 'overflow' | 'alreadyPresent'>>('/api/views/merge', {
-      method: 'POST',
-      body: { keep: ref(programme), others: others.map(ref) },
-    });
-    const legacy = new Set(res.legacy);
-    calendars.value = calendars.value.map((c) =>
-      c.slug === programme.slug ? { ...c, ...res.view, editToken: c.editToken } : legacy.has(c.slug) ? { ...c, legacy: true } : c,
-    );
+    let res: { view: ServerView; legacy: string[]; skipped: Array<{ slug: string; reason: 'missing' | 'legacy' }> } & Pick<MergePlan, 'overflow' | 'alreadyPresent'>;
+    try {
+      res = await $fetch('/api/views/merge', { method: 'POST', body: { keep: ref(programme), others: others.map(ref) } });
+    } catch (err: unknown) {
+      // The list was stale: catch up with the server so that the merge screen does not come back
+      // for nothing (AUD-WEB-01). Gone ⇒ dropped; already merged elsewhere ⇒ legacy.
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 404) calendars.value = calendars.value.filter((c) => c.slug !== programme.slug);
+      else if (status === 409) calendars.value = calendars.value.map((c) => (c.slug === programme.slug ? { ...c, legacy: true } : c));
+      if (status === 404 || status === 409) persist();
+      throw err;
+    }
+    const legacy = new Set([...res.legacy, ...res.skipped.filter((s) => s.reason === 'legacy').map((s) => s.slug)]);
+    const missing = new Set(res.skipped.filter((s) => s.reason === 'missing').map((s) => s.slug));
+    calendars.value = calendars.value
+      .filter((c) => !missing.has(c.slug))
+      .map((c) => (c.slug === programme.slug ? { ...c, ...res.view, editToken: c.editToken } : legacy.has(c.slug) ? { ...c, legacy: true } : c));
     programmeSlug.value = programme.slug;
     persist();
     return { merged: res.legacy.length, overflow: res.overflow, alreadyPresent: res.alreadyPresent };
@@ -179,6 +207,7 @@ export function useCalendars() {
     // from the list were deleted elsewhere and go away.
     const others = calendars.value.filter((c) => !views.some((v) => v.slug === c.slug) && !c.owned);
     calendars.value = [...owned, ...others];
+    accountSynced.value = true;
     persist();
   }
 
@@ -188,6 +217,7 @@ export function useCalendars() {
    */
   function forgetAccountCalendars() {
     calendars.value = calendars.value.filter((c) => !c.owned);
+    accountSynced.value = false;
     persist();
   }
 

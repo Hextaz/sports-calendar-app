@@ -23,7 +23,7 @@ async function keep() {
   if (!view.value) return;
   adding.value = true;
   try {
-    const { overflow } = await addToProgramme(view.value);
+    const { added, overflow } = await addToProgramme(view.value);
     const left = overflow.reduce((n, o) => n + o.ruleIds.length, 0);
     if (left) {
       // SEC-14: never a silent loss, the shared calendar itself is unchanged
@@ -33,8 +33,10 @@ async function keep() {
         color: 'warning',
         duration: 0,
       });
-    } else {
+    } else if (added) {
       toast.add({ title: 'Ajouté à ton programme', color: 'success' });
+    } else {
+      toast.add({ title: 'Ces règles sont déjà dans ton programme' });
     }
     await navigateTo('/');
   } catch (err: unknown) {

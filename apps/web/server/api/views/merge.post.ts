@@ -1,4 +1,4 @@
-import { mergeViews, ViewForbiddenError } from '@sc/db';
+import { mergeViews, ViewConflictError, ViewForbiddenError } from '@sc/db';
 import { z } from 'zod';
 
 const ViewRef = z.object({ slug: z.string().min(1).max(40), editToken: z.string().max(200).optional() });
@@ -17,6 +17,7 @@ export default defineEventHandler(async (event) => {
     return { ...res, view: { ...res.view, userId: undefined } };
   } catch (err) {
     if (err instanceof ViewForbiddenError) throw createError({ statusCode: 403, statusMessage: 'not allowed to merge these calendars' });
+    if (err instanceof ViewConflictError) throw createError({ statusCode: 409, statusMessage: 'calendar already merged into a programme' });
     throw err;
   }
 });
