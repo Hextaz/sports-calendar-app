@@ -66,4 +66,18 @@ describe('generateIcs', () => {
     expect(ics).toContain('STATUS:CANCELLED');
     expect(ics).toContain('SEQUENCE:5');
   });
+
+  it('emits the calendar colour hint for Apple when given', () => {
+    const body = generateIcs({ name: 'Mon programme · PSG', color: '#d97706', events: [base] });
+    expect(body).toContain('\r\nX-APPLE-CALENDAR-COLOR:#D97706\r\n');
+    // RFC 7986 COLOR expects a CSS3 colour name, not #RRGGBB: never emitted
+    expect(body).not.toMatch(/^COLOR:/m);
+  });
+
+  it('leaves the combined feed unchanged without colour (no colour line)', () => {
+    const body = generateIcs({ name: 'Mon programme', events: [base] });
+    expect(body).not.toContain('X-APPLE-CALENDAR-COLOR');
+    expect(body).toContain('UID:abc@example.test\r\n');
+    expect(body).toContain('SEQUENCE:2\r\n');
+  });
 });

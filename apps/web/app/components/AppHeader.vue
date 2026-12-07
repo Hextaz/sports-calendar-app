@@ -19,10 +19,10 @@ const VIEWS = [
 async function share() {
   if (!calendar.value) return;
   try {
-    await navigator.clipboard.writeText(urls(calendar.value.slug).share);
+    await navigator.clipboard.writeText(urls(calendar.value.slug, calendar.value.name).share);
     toast.add({ title: 'Lien de partage copié', description: 'Il ouvre une copie en lecture de ton calendrier.', icon: 'i-lucide-clipboard-check' });
   } catch {
-    toast.add({ title: 'Copie impossible', description: urls(calendar.value.slug).share, color: 'error' });
+    toast.add({ title: 'Copie impossible', description: urls(calendar.value.slug, calendar.value.name).share, color: 'error' });
   }
 }
 </script>

@@ -41,7 +41,7 @@ useSeoMeta({ title: () => (view.value ? `${view.value.name} · Sports Calendar` 
       <ClientOnly>
         <Planning :config="view.config" />
       </ClientOnly>
-      <SubscribeModal v-model:open="subscribeOpen" :slug="view.slug" :name="view.name" />
+      <SubscribeModal v-model:open="subscribeOpen" :slug="view.slug" :name="view.name" :config="view.config" />
     </template>
   </div>
 </template>
