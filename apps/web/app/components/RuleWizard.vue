@@ -19,7 +19,7 @@ const tabs = [
 const disciplineItems = computed(() =>
   [...(disciplines.value ?? [])]
     .sort((a, b) => Number(b.upcoming > 0) - Number(a.upcoming > 0) || a.name.localeCompare(b.name))
-    .map((d) => ({ label: d.upcoming ? `${d.name} (${d.upcoming})` : `${d.name} — pas encore de données`, value: d.slug, disabled: d.upcoming === 0 })),
+    .map((d) => ({ label: d.upcoming ? `${d.name} (${d.upcoming})` : `${d.name} — rien dans les 30 prochains jours`, value: d.slug })),
 );
 
 /* --- organization --- */
