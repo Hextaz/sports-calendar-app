@@ -9,6 +9,34 @@ import { MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type FilterRule, type FilterRule
 
 export type CatalogItemType = 'discipline' | 'series' | 'organization' | 'participant';
 
+/** One result of /api/catalog/search and /browse (built by packages/db). */
+export interface CatalogItem {
+  type: CatalogItemType;
+  /** Stable reference used by filter rules: slug, or "<source>:<externalId>" for a participant. */
+  ref: string;
+  name: string;
+  /** Sport of the item, always given except for an organization (see `disciplines`). FLT-15. */
+  discipline: DisciplineSlug | null;
+  /** Organization: games of its teams. Other types: [discipline]. */
+  disciplines: string[];
+  /** Participant: its main competitions ("Ligue 1 · UEFA Champions League"). */
+  meta: string | null;
+  logoUrl: string | null;
+  countryCode: string | null;
+  /** Upcoming events in the next 30 days. */
+  upcoming: number;
+  /** Next event, even beyond 30 days; null when nothing is planned. FLT-16. */
+  nextAt: string | null;
+}
+
+export type CatalogSection = 'featured' | 'clubs' | DisciplineSlug;
+
+export interface CatalogBrowse {
+  /** « Tout le football »: the whole sport, for a sport section. */
+  head: CatalogItem | null;
+  items: CatalogItem[];
+}
+
 /* ------------------------------------------------------------------ */
 /* Search text                                                        */
 /* ------------------------------------------------------------------ */
@@ -16,14 +44,42 @@ export type CatalogItemType = 'discipline' | 'series' | 'organization' | 'partic
 export const MIN_SEARCH_LENGTH = 2;
 export const MAX_SEARCH_LENGTH = 80;
 
+/** Letters without a Unicode decomposition, folded by hand (Æ → ae, Ø → o, ß → ss…). */
+const FOLD_EXTRA: Readonly<Record<string, string>> = {
+  Æ: 'ae', æ: 'ae', Œ: 'oe', œ: 'oe', ß: 'ss', ẞ: 'ss', Þ: 'th', þ: 'th',
+  Ø: 'o', ø: 'o', Ł: 'l', ł: 'l', Đ: 'd', đ: 'd', Ð: 'd', ð: 'd', Ħ: 'h', ħ: 'h', ı: 'i',
+  '\u00a0': ' ',
+};
+
+/** Latin-1 Supplement, Latin Extended-A/B and Latin Extended Additional (Vietnamese). */
+const FOLDED_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00c0, 0x024f],
+  [0x1e00, 0x1eff],
+];
+
+/**
+ * Accented letter → plain lower-case ASCII. Single source of the folding used by
+ * foldSearch() and by its SQL twin in packages/db (no unaccent extension: not in PGlite),
+ * so both sides fold every letter the same way.
+ */
+export const FOLD_MAP: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const [lo, hi] of FOLDED_RANGES) {
+    for (let cp = lo; cp <= hi; cp++) {
+      const c = String.fromCodePoint(cp);
+      const plain = c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+      if (/^[a-z]+$/.test(plain)) map.set(c, plain);
+    }
+  }
+  for (const [c, plain] of Object.entries(FOLD_EXTRA)) map.set(c, plain);
+  return map;
+})();
+
 /** Lower case, no accents, single spaces: "Stade Français" and "stade francais" compare equal. */
 export function foldSearch(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+  let out = '';
+  for (const c of text.normalize('NFC')) out += FOLD_MAP.get(c) ?? c;
+  return out.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** A query of one character (or blank) is never sent to the server. */
@@ -189,19 +245,33 @@ function nonEmpty<T>(list: readonly T[] | undefined): T[] | undefined {
   return list?.length ? [...list] : undefined;
 }
 
-/** Builds the rule of one selected item. Tags come from the item's discipline. */
+/** Tag criterion of a selection; null when it keeps no tag at all (invalid, FLT-20). */
+function tagCriterion(sel: ExplorerSelection): TagFilter | null {
+  if (!sel.keptTags) return {};
+  // Discipline not known yet: keep exactly the chosen tags.
+  if (!sel.discipline) return sel.keptTags.length ? { includeTags: [...sel.keptTags] } : null;
+  return tagFilter(tagsOf(sel.discipline), sel.keptTags);
+}
+
+/**
+ * FLT-20: why a selection cannot become a rule, or null. Keeping no tag of the
+ * discipline must not silently become a rule with no tag criterion (every match).
+ */
+export function selectionError(sel: ExplorerSelection): string | null {
+  return tagCriterion(sel) ? null : noTagError(sel);
+}
+
+const noTagError = (sel: ExplorerSelection) => `Garde au moins un type de match pour « ${sel.label?.trim() || sel.name} ».`;
+
+/** Builds the rule of one selected item. Tags come from the item's discipline. Throws on an invalid selection (see selectionError). */
 export function ruleFromSelection(sel: ExplorerSelection, id: string): FilterRuleInput {
+  const tags = tagCriterion(sel);
+  if (!tags) throw new Error(noTagError(sel));
   const base: FilterRuleInput = {
     id,
     label: (sel.label?.trim() || sel.name).slice(0, LABEL_MAX),
     ...(sel.color ? { color: sel.color } : {}),
     includeTbd: sel.includeTbd,
-  };
-  const tags = (): TagFilter => {
-    if (!sel.keptTags) return {};
-    // Discipline not known yet: keep exactly the chosen tags.
-    if (!sel.discipline) return sel.keptTags.length ? { includeTags: [...sel.keptTags] } : {};
-    return tagFilter(tagsOf(sel.discipline), sel.keptTags) ?? {};
   };
   switch (sel.type) {
     case 'participant':
@@ -215,10 +285,10 @@ export function ruleFromSelection(sel: ExplorerSelection, id: string): FilterRul
         ...(sel.majorOnly ? { includeTags: [...MAJOR_TIER_TAGS] } : {}),
       };
     case 'series':
-      return { ...base, series: [sel.ref], ...(sel.frenchOnly ? { countries: ['FR'] } : {}), ...tags() };
+      return { ...base, series: [sel.ref], ...(sel.frenchOnly ? { countries: ['FR'] } : {}), ...tags };
     case 'discipline':
       if (!isDisciplineSlug(sel.ref)) throw new Error(`unknown discipline "${sel.ref}"`);
-      return { ...base, disciplines: [sel.ref], ...tags() };
+      return { ...base, disciplines: [sel.ref], ...tags };
   }
 }
 
@@ -228,7 +298,8 @@ function sameSet(a: readonly string[] | undefined, b: readonly string[]): boolea
 
 /**
  * Edit mode: the explorer item a rule was made from, already refined.
- * `discipline` is the sport of a series (from the catalogue), needed to read its excluded tags.
+ * `discipline` is the sport of the series or team (from the catalogue): needed to read the
+ * excluded tags of a series, and kept on a team for overlapWarnings.
  * Null when the rule does not have the shape of one explorer item (legacy rules with
  * several series, countries only…): the UI then keeps the rule as it is.
  */
@@ -254,7 +325,7 @@ export function selectionFromRule(rule: FilterRule, discipline: DisciplineSlug |
     };
   }
   if (rule.participants?.length === 1 && only('participants', 'series')) {
-    return { ...named(rule.participants[0]!), type: 'participant', discipline: null, ...(has('series') ? { series: [...rule.series!] } : {}) };
+    return { ...named(rule.participants[0]!), type: 'participant', discipline, ...(has('series') ? { series: [...rule.series!] } : {}) };
   }
   const tagged = (d: DisciplineSlug | null) => {
     if (!has('includeTags') && !has('excludeTags')) return {};

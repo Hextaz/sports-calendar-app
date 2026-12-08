@@ -9,6 +9,7 @@ import {
   POPULAR,
   ruleFromSelection,
   searchRank,
+  selectionError,
   selectionFromRule,
   tagFilter,
   type ExplorerSelection,
@@ -54,6 +55,14 @@ describe('tagFilter (include / exclude)', () => {
 describe('search text', () => {
   it('folds case and accents', () => {
     expect(foldSearch('  Stade FRANÇAIS Évry ')).toBe('stade francais evry');
+  });
+
+  it('folds letters beyond French accents, including those without a Unicode decomposition', () => {
+    expect(foldSearch('Šašić Ærø Łódź Straße Nguyễn')).toBe('sasic aero lodz strasse nguyen');
+  });
+
+  it('folds decomposed input (combining marks typed separately) like precomposed text', () => {
+    expect(foldSearch('Stade Franc\u0327ais')).toBe('stade francais');
   });
 
   it('needs at least 2 characters to search', () => {
@@ -145,6 +154,21 @@ describe('ruleFromSelection / selectionFromRule', () => {
     const rule = FilterRuleSchema.parse({ id: 'a', series: ['football-cl'], excludeTags: ['league'] });
     expect(selectionFromRule(rule)).toBeNull();
     expect(selectionFromRule(rule, 'football')?.keptTags).toEqual(['cup', 'group_stage', 'league_stage', 'knockout', 'final']);
+  });
+
+  it('a team reopened in edit mode keeps the sport given by the catalogue', () => {
+    const rule = FilterRuleSchema.parse({ id: 'a', participants: ['football-data:524'] });
+    expect(selectionFromRule(rule, 'football')?.discipline).toBe('football');
+    expect(selectionFromRule(rule)?.discipline).toBeNull();
+  });
+
+  it('FLT-20: a selection with no kept tag is refused instead of becoming « every match »', () => {
+    expect(selectionError({ ...ucl, keptTags: [] })).toMatch(/au moins un type/);
+    expect(selectionError({ ...f1, keptTags: ['knockout'] })).toMatch(/au moins un type/);
+    expect(selectionError({ ...ucl, discipline: null, keptTags: [] })).toMatch(/au moins un type/);
+    expect(() => ruleFromSelection({ ...ucl, keptTags: [] }, 'x')).toThrow(/au moins un type/);
+    expect(selectionError({ ...ucl, keptTags: ['final'] })).toBeNull();
+    expect(selectionError(psg)).toBeNull();
   });
 
   it('a rule the explorer cannot represent (several series, legacy) is not reopened', () => {

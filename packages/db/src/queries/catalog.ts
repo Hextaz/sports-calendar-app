@@ -1,4 +1,17 @@
-import { DISCIPLINES, foldSearch, isSearchable, POPULAR, searchRank, type CatalogItemType, type DisciplineSlug } from '@sc/shared';
+import {
+  DISCIPLINES,
+  FOLD_MAP,
+  foldSearch,
+  isDisciplineSlug,
+  isSearchable,
+  POPULAR,
+  searchRank,
+  type CatalogBrowse,
+  type CatalogItem,
+  type CatalogItemType,
+  type CatalogSection,
+  type DisciplineSlug,
+} from '@sc/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.ts';
 
@@ -33,46 +46,56 @@ const nextAt = (c: Clock) => sql`min(e.start_at) filter (where e.start_at >= ${c
 
 const toIso = (v: string | Date | null): string | null => (v ? new Date(v).toISOString() : null);
 
-/*
- * Accent folding in SQL, same result as foldSearch() for the Latin letters of
- * team and competition names (no unaccent extension: not available in PGlite).
+const FOLD_SINGLE = [...FOLD_MAP].filter(([, plain]) => plain.length === 1);
+const FOLD_FROM = FOLD_SINGLE.map(([c]) => c).join('');
+const FOLD_TO = FOLD_SINGLE.map(([, plain]) => plain).join('');
+/** Æ → ae, ß → ss…: translate() maps one character to one character only. */
+const FOLD_MULTI = [...FOLD_MAP].filter(([, plain]) => plain.length > 1);
+
+/**
+ * SQL twin of foldSearch(), from the same table (FOLD_MAP): NFC, letters folded,
+ * lower case, single spaces. Checked against foldSearch() for every letter of the table.
  */
-const ACCENTED = 'ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖòóôõöÙÚÛÜùúûüÝýÿ';
-const PLAIN = 'AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOoooooUUUUuuuuYyy';
-const fold = (col: SQL) => sql`lower(translate(${col}, ${ACCENTED}, ${PLAIN}))`;
+export function foldSql(col: SQL): SQL {
+  let folded = sql`translate(normalize(${col}, NFC), ${FOLD_FROM}, ${FOLD_TO})`;
+  for (const [c, plain] of FOLD_MULTI) folded = sql`replace(${folded}, ${c}, ${plain})`;
+  return sql`btrim(regexp_replace(lower(${folded}), ${'\\s+'}, ' ', 'g'))`;
+}
 
 /** LIKE pattern from user text: % _ and \ are plain characters. */
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** SQL twin of searchRank(): 0 exact, 1 prefix, 2 word prefix, 3 anywhere, null no match. */
-function rankSql(col: SQL, folded: string): SQL {
+/** SQL twin of searchRank() on an already folded column: 0 exact, 1 prefix, 2 word prefix, 3 anywhere, null no match. */
+function rankSql(f: SQL, folded: string): SQL {
   const e = likeEscape(folded);
-  const f = fold(col);
   return sql`case when ${f} = ${folded} then 0 when ${f} like ${`${e}%`} then 1 when ${f} like ${`% ${e}%`} then 2 when ${f} like ${`%${e}%`} then 3 end`;
+}
+
+/**
+ * Rows of `table` to aggregate, with their search rank (`id`, `rank`).
+ * The search runs here, before any join on events, so a query only aggregates
+ * the events of matching rows; each name is folded once (lateral).
+ */
+function candidates(table: 'series' | 'organizations' | 'participants', names: readonly SQL[], q: Pick<ItemQuery, 'folded' | 'refs'>, refOf: SQL): SQL {
+  const t = sql.identifier(table);
+  const byRef = q.refs ? sql`${refOf} in (${sql.join(q.refs.map((r) => sql`${r}`), sql`, `)})` : sql`true`;
+  if (!q.folded) return sql`select t.id, 0 as rank from ${t} t where ${byRef}`;
+  const folded = q.folded;
+  const cols = names.map((n, i) => sql`${foldSql(n)} as ${sql.identifier(`n${i}`)}`);
+  const ranks = names.map((_, i) => rankSql(sql`f.${sql.identifier(`n${i}`)}`, folded));
+  return sql`
+    select id, rank from (
+      select t.id, least(${sql.join(ranks, sql`, `)}) as rank
+      from ${t} t cross join lateral (select ${sql.join(cols, sql`, `)}) f
+      where ${byRef}
+    ) r where rank is not null`;
 }
 
 /* ------------------------------------------------------------------ */
 /* Catalogue items (explorer, #13)                                    */
 /* ------------------------------------------------------------------ */
 
-export interface CatalogItem {
-  type: CatalogItemType;
-  /** Stable reference used by filter rules: slug, or "<source>:<externalId>" for a participant. */
-  ref: string;
-  name: string;
-  /** Sport of the item, always given except for an organization (see `disciplines`). FLT-15. */
-  discipline: DisciplineSlug | null;
-  /** Organization: games of its teams. Other types: [discipline]. */
-  disciplines: string[];
-  /** Participant: its main competitions ("Ligue 1 · UEFA Champions League"). */
-  meta: string | null;
-  logoUrl: string | null;
-  countryCode: string | null;
-  /** Upcoming events in the next 30 days. */
-  upcoming: number;
-  /** Next event, even beyond 30 days; null when nothing is planned. FLT-16. */
-  nextAt: string | null;
-}
+export type { CatalogBrowse, CatalogItem, CatalogSection };
 
 interface Ranked {
   item: CatalogItem;
@@ -88,59 +111,56 @@ interface ItemQuery {
   limit: number;
 }
 
-const asDiscipline = (s: string) => s as DisciplineSlug;
-
 async function seriesItems(db: Db, q: ItemQuery): Promise<Ranked[]> {
-  const rank = q.folded ? rankSql(sql`s.name`, q.folded) : sql`0`;
   const res = await db.execute(sql`
-    select * from (
-      select s.slug, s.name, d.slug as discipline, ${rank} as rank,
-             ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at
-      from series s
-      join disciplines d on d.id = s.discipline_id
-      left join events e on e.series_id = s.id and e.kind <> 'container'
-      where ${q.refs ? sql`s.slug in (${sql.join(q.refs.map((r) => sql`${r}`), sql`, `)})` : sql`true`}
-        and ${q.discipline ? sql`d.slug = ${q.discipline}` : sql`true`}
-      group by s.slug, s.name, d.slug
-    ) x
-    where rank is not null
-    order by rank, upcoming desc, name
+    with m as (${candidates('series', [sql`t.name`], q, sql`t.slug`)})
+    select s.slug, s.name, d.slug as discipline, m.rank,
+           ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at
+    from m
+    join series s on s.id = m.id
+    join disciplines d on d.id = s.discipline_id
+    left join events e on e.series_id = s.id and e.kind <> 'container'
+    where ${q.discipline ? sql`d.slug = ${q.discipline}` : sql`true`}
+    group by s.slug, s.name, d.slug, m.rank
+    order by m.rank, upcoming desc, s.name
     limit ${q.limit}
   `);
-  return rowsOf<{ slug: string; name: string; discipline: string; rank: number; upcoming: number; next_at: string | Date | null }>(res).map((r) => ({
-    rank: Number(r.rank),
-    item: {
-      type: 'series',
-      ref: r.slug,
-      name: r.name,
-      discipline: asDiscipline(r.discipline),
-      disciplines: [r.discipline],
-      meta: null,
-      logoUrl: null,
-      countryCode: null,
-      upcoming: Number(r.upcoming),
-      nextAt: toIso(r.next_at),
-    },
-  }));
+  return rowsOf<{ slug: string; name: string; discipline: string; rank: number; upcoming: number; next_at: string | Date | null }>(res).flatMap((r) => {
+    if (!isDisciplineSlug(r.discipline)) return [];
+    return [
+      {
+        rank: Number(r.rank),
+        item: {
+          type: 'series',
+          ref: r.slug,
+          name: r.name,
+          discipline: r.discipline,
+          disciplines: [r.discipline],
+          meta: null,
+          logoUrl: null,
+          countryCode: null,
+          upcoming: Number(r.upcoming),
+          nextAt: toIso(r.next_at),
+        },
+      },
+    ];
+  });
 }
 
 async function organizationItems(db: Db, q: ItemQuery): Promise<Ranked[]> {
-  const rank = q.folded ? rankSql(sql`o.name`, q.folded) : sql`0`;
   const res = await db.execute(sql`
-    select * from (
-      select o.slug, o.name, o.country_code, ${rank} as rank,
-             coalesce(array_agg(distinct d.slug) filter (where d.slug is not null), '{}') as disciplines,
-             ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at
-      from organizations o
-      left join participants p on p.organization_id = o.id
-      left join disciplines d on d.id = p.discipline_id
-      left join event_participants ep on ep.participant_id = p.id
-      left join events e on e.id = ep.event_id and e.kind <> 'container'
-      where ${q.refs ? sql`o.slug in (${sql.join(q.refs.map((r) => sql`${r}`), sql`, `)})` : sql`true`}
-      group by o.id
-    ) x
-    where rank is not null
-    order by rank, upcoming desc, name
+    with m as (${candidates('organizations', [sql`t.name`], q, sql`t.slug`)})
+    select o.slug, o.name, o.country_code, m.rank,
+           coalesce(array_agg(distinct d.slug) filter (where d.slug is not null), '{}') as disciplines,
+           ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at
+    from m
+    join organizations o on o.id = m.id
+    left join participants p on p.organization_id = o.id
+    left join disciplines d on d.id = p.discipline_id
+    left join event_participants ep on ep.participant_id = p.id
+    left join events e on e.id = ep.event_id and e.kind <> 'container'
+    group by o.id, m.rank
+    order by m.rank, upcoming desc, o.name
     limit ${q.limit}
   `);
   return rowsOf<{ slug: string; name: string; country_code: string | null; rank: number; disciplines: string[]; upcoming: number; next_at: string | Date | null }>(
@@ -163,28 +183,25 @@ async function organizationItems(db: Db, q: ItemQuery): Promise<Ranked[]> {
 }
 
 async function participantItems(db: Db, q: ItemQuery): Promise<Ranked[]> {
-  const rank = q.folded ? sql`least(${rankSql(sql`p.name`, q.folded)}, ${rankSql(sql`coalesce(p.short_name, '')`, q.folded)})` : sql`0`;
   const lookback = sql`(${q.clock.now} - make_interval(days => ${TEAM_SERIES_LOOKBACK_DAYS}))`;
   const res = await db.execute(sql`
-    select * from (
-      select p.source || ':' || p.external_id as ref, p.name, d.slug as discipline, p.country_code, p.logo_url, ${rank} as rank,
-             ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at,
-             (select array_agg(t.name) from (
-                select s.name from event_participants ep2
-                join events e2 on e2.id = ep2.event_id and e2.kind <> 'container' and e2.status <> 'cancelled'
-                join series s on s.id = e2.series_id
-                where ep2.participant_id = p.id and e2.start_at >= ${lookback}
-                group by s.name order by count(*) desc, s.name limit 3
-             ) t) as series_names
-      from participants p
-      join disciplines d on d.id = p.discipline_id
-      left join event_participants ep on ep.participant_id = p.id
-      left join events e on e.id = ep.event_id and e.kind <> 'container'
-      where ${q.refs ? sql`(p.source || ':' || p.external_id) in (${sql.join(q.refs.map((r) => sql`${r}`), sql`, `)})` : sql`true`}
-      group by p.id, d.slug
-    ) x
-    where rank is not null
-    order by rank, upcoming desc, name
+    with m as (${candidates('participants', [sql`t.name`, sql`coalesce(t.short_name, '')`], q, sql`(t.source || ':' || t.external_id)`)})
+    select p.source || ':' || p.external_id as ref, p.name, d.slug as discipline, p.country_code, p.logo_url, m.rank,
+           ${upcoming(q.clock)} as upcoming, ${nextAt(q.clock)} as next_at,
+           (select array_agg(t.name) from (
+              select s.name from event_participants ep2
+              join events e2 on e2.id = ep2.event_id and e2.kind <> 'container' and e2.status <> 'cancelled'
+              join series s on s.id = e2.series_id
+              where ep2.participant_id = p.id and e2.start_at >= ${lookback}
+              group by s.name order by count(*) desc, s.name limit 3
+           ) t) as series_names
+    from m
+    join participants p on p.id = m.id
+    join disciplines d on d.id = p.discipline_id
+    left join event_participants ep on ep.participant_id = p.id
+    left join events e on e.id = ep.event_id and e.kind <> 'container'
+    group by p.id, d.slug, m.rank
+    order by m.rank, upcoming desc, p.name
     limit ${q.limit}
   `);
   return rowsOf<{
@@ -197,21 +214,26 @@ async function participantItems(db: Db, q: ItemQuery): Promise<Ranked[]> {
     upcoming: number;
     next_at: string | Date | null;
     series_names: string[] | null;
-  }>(res).map((r) => ({
-    rank: Number(r.rank),
-    item: {
-      type: 'participant',
-      ref: r.ref,
-      name: r.name,
-      discipline: asDiscipline(r.discipline),
-      disciplines: [r.discipline],
-      meta: r.series_names?.length ? r.series_names.join(' · ') : null,
-      logoUrl: r.logo_url,
-      countryCode: r.country_code,
-      upcoming: Number(r.upcoming),
-      nextAt: toIso(r.next_at),
-    },
-  }));
+  }>(res).flatMap((r) => {
+    if (!isDisciplineSlug(r.discipline)) return [];
+    return [
+      {
+        rank: Number(r.rank),
+        item: {
+          type: 'participant',
+          ref: r.ref,
+          name: r.name,
+          discipline: r.discipline,
+          disciplines: [r.discipline],
+          meta: r.series_names?.length ? r.series_names.join(' · ') : null,
+          logoUrl: r.logo_url,
+          countryCode: r.country_code,
+          upcoming: Number(r.upcoming),
+          nextAt: toIso(r.next_at),
+        },
+      },
+    ];
+  });
 }
 
 async function disciplineStats(db: Db, c: Clock): Promise<Map<string, { upcoming: number; nextAt: string | null }>> {
@@ -227,8 +249,9 @@ async function disciplineStats(db: Db, c: Clock): Promise<Map<string, { upcoming
 async function disciplineItems(db: Db, c: Clock, folded?: string): Promise<Ranked[]> {
   const stats = await disciplineStats(db, c);
   return DISCIPLINES.flatMap((d) => {
-    const rank = folded ? [searchRank(d.name, folded), searchRank(d.shortName, folded)].filter((r) => r !== null).sort()[0] : 0;
-    if (rank === undefined) return [];
+    const ranks = folded ? [searchRank(d.name, folded), searchRank(d.shortName, folded)].filter((r) => r !== null) : [0];
+    if (ranks.length === 0) return [];
+    const rank = Math.min(...ranks);
     const s = stats.get(d.slug) ?? { upcoming: 0, nextAt: null };
     return [
       {
@@ -251,13 +274,9 @@ export async function searchCatalog(db: Db, opts: { q: string; now?: Date; limit
   const folded = foldSearch(opts.q);
   const limit = Math.min(opts.limit ?? CATALOG_SEARCH_LIMIT, CATALOG_SEARCH_LIMIT);
   const q: ItemQuery = { clock: clock(opts.now ?? new Date()), folded, limit };
-  const ranked = [
-    ...(await disciplineItems(db, q.clock, folded)),
-    ...(await seriesItems(db, q)),
-    ...(await organizationItems(db, q)),
-    ...(await participantItems(db, q)),
-  ];
-  return ranked
+  const parts = await Promise.all([disciplineItems(db, q.clock, folded), seriesItems(db, q), organizationItems(db, q), participantItems(db, q)]);
+  return parts
+    .flat()
     .sort((a, b) => a.rank - b.rank || b.item.upcoming - a.item.upcoming || a.item.name.localeCompare(b.item.name, 'fr'))
     .slice(0, limit)
     .map((r) => r.item);
@@ -291,14 +310,6 @@ export async function participantSeries(db: Db, ref: string, now: Date = new Dat
     upcoming: Number(r.upcoming),
     nextAt: toIso(r.next_at),
   }));
-}
-
-export type CatalogSection = 'featured' | 'clubs' | DisciplineSlug;
-
-export interface CatalogBrowse {
-  /** « Tout le football »: the whole sport, for a sport section. */
-  head: CatalogItem | null;
-  items: CatalogItem[];
 }
 
 const BROWSE_SERIES_LIMIT = 30;

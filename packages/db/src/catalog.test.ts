@@ -1,7 +1,9 @@
 import type { NormalizedEventInput } from '@sc/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, DbHandle } from './client.ts';
-import { browseCatalog, disciplineCounts, listOrganizations, listSeries, participantSeries, searchCatalog } from './queries/catalog.ts';
+import { FOLD_MAP, foldSearch } from '@sc/shared';
+import { sql } from 'drizzle-orm';
+import { browseCatalog, disciplineCounts, foldSql, listOrganizations, listSeries, participantSeries, searchCatalog } from './queries/catalog.ts';
 import { createTestDb } from './testing.ts';
 import { upsertEvents } from './upserter.ts';
 
@@ -21,6 +23,7 @@ const toulon = { externalId: '25986', type: 'team' as const, name: 'Toulon', sho
 const m8cod = { externalId: '137632', type: 'team' as const, name: 'Paris Gentle Mates', shortName: 'PAR', countryCode: 'FR' };
 const tor = { externalId: '137601', type: 'team' as const, name: 'Toronto KOI', shortName: 'TOR', countryCode: 'CA' };
 const psgTalon = { externalId: '2000', type: 'team' as const, name: 'PSG Talon', shortName: 'PSG', countryCode: 'TW' };
+const sibenik = { externalId: '2002', type: 'team' as const, name: 'Šibenik Ørn', shortName: 'SIB', countryCode: 'HR' };
 const cfo = { externalId: '2001', type: 'team' as const, name: 'CTBC Flying Oyster', shortName: 'CFO', countryCode: 'TW' };
 
 type Seed = Omit<NormalizedEventInput, 'source' | 'kind' | 'status' | 'tags' | 'title'> & Partial<NormalizedEventInput>;
@@ -63,6 +66,7 @@ beforeAll(async () => {
     db,
     [
       ev('pandascore', { externalId: 'c1', discipline: 'cod', series: { slug: 'cod-mw-call-of-duty-league', name: 'Call of Duty League' }, competition: comp('CDL'), startAt: at(2), slots: vs(tor, m8cod) }),
+      ev('pandascore', { externalId: 's1', discipline: 'cs2', series: { slug: 'cs-go-esl-challenger', name: 'ESL Challenger' }, competition: comp('ESL'), startAt: at(8), slots: vs(sibenik, cfo) }),
       ev('pandascore', { externalId: 'l1', discipline: 'lol', series: { slug: 'league-of-legends-pcs', name: 'PCS' }, competition: comp('PCS'), startAt: at(6), slots: vs(psgTalon, cfo) }),
     ],
     { source: 'pandascore', runStartedAt },
@@ -105,6 +109,18 @@ describe('searchCatalog', () => {
     expect(brief(await searchCatalog(db, { q: 'stade francais', now: NOW }))).toEqual(['participant:espn-rugby:25921']);
     expect(brief(await searchCatalog(db, { q: 'MÜNCHEN', now: NOW }))).toEqual(['participant:football-data:5']);
     expect(brief(await searchCatalog(db, { q: 'trophee', now: NOW }))).toEqual(['series:football-tdc']);
+  });
+
+  it('folds letters beyond French accents in both directions (Š, Ø…)', async () => {
+    expect(brief(await searchCatalog(db, { q: 'sibenik orn', now: NOW }))).toEqual(['participant:pandascore:2002']);
+    expect(brief(await searchCatalog(db, { q: 'ŠIBENIK  ØRN', now: NOW }))).toEqual(['participant:pandascore:2002']);
+  });
+
+  it('folds in SQL exactly like foldSearch, for every letter of the folding table', async () => {
+    const text = `  ${[...FOLD_MAP.keys()].join('')} Stade  Franc\u0327ais `;
+    const res = await db.execute(sql`select ${foldSql(sql`${text}::text`)} as f`);
+    const rows = (Array.isArray(res) ? res : (res as { rows: Array<{ f: string }> }).rows) as Array<{ f: string }>;
+    expect(rows[0]?.f).toBe(foldSearch(text));
   });
 
   it('finds sports, competitions and clubs', async () => {
