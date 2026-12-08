@@ -4,9 +4,11 @@ const { loggedIn } = useUserSession();
 const { editorOpen, editing, preset, addRule, subscribeOpen } = usePanels();
 const toast = useToast();
 const route = useRoute();
+const { restore: restorePlanningView } = usePlanningView();
 
 onMounted(async () => {
   load();
+  restorePlanningView();
   if (loggedIn.value) {
     await syncWithAccount().catch(() => toast.add({ title: 'Synchronisation du compte impossible', color: 'error' }));
   }

@@ -1,4 +1,5 @@
 import { findEvents } from '@sc/db';
+import { EVENTS_API_LIMIT } from '@sc/shared';
 import { z } from 'zod';
 
 const Query = z.object({
@@ -18,5 +19,5 @@ export default defineEventHandler(async (event) => {
   const from = q.from ?? new Date(now - 6 * 3_600_000);
   let to = q.to ?? new Date(now + 30 * 86_400_000);
   if (to.getTime() - from.getTime() > 120 * 86_400_000) to = new Date(from.getTime() + 120 * 86_400_000);
-  return findEvents(useDb(), config, { from, to, limit: 1500 });
+  return findEvents(useDb(), config, { from, to, limit: EVENTS_API_LIMIT });
 });

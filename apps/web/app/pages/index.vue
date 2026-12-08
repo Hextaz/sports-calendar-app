@@ -43,7 +43,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
         <LegacyFeeds />
       </section>
 
-      <!-- Current programme (Semaine / Mois arrive with #11) -->
+      <!-- Current programme: week, month or list (#11) -->
       <section v-else-if="ready && active" class="rounded-card border border-default bg-default p-4 md:p-5">
         <div class="mb-4 flex items-center gap-2">
           <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted">{{ active.name }}</h1>
@@ -52,7 +52,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
             <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Ajouter une règle" @click="openEdit({ addRule: true })" />
           </div>
         </div>
-        <Planning :key="active.slug" :config="active.config" />
+        <Planning :key="active.slug" :config="active.config" :slug="active.slug" />
       </section>
 
       <template #fallback>

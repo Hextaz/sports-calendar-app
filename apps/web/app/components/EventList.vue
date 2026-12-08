@@ -1,23 +1,13 @@
 <script setup lang="ts">
-import { matchedRuleDisplays, ruleDisplays, type EventView, type FilterRule, type RuleDisplay } from '@sc/shared';
+import { eventDayKey, matchedRuleDisplays, type EventView, type FilterRule, type RuleDisplay } from '@sc/shared';
 
 const props = defineProps<{ events: EventView[]; rules: FilterRule[]; loading?: boolean }>();
 
-const { data: disciplines } = useDisciplines();
-const displays = computed(() =>
-  ruleDisplays(props.rules, { disciplines: Object.fromEntries((disciplines.value ?? []).map((d) => [d.slug, d.name])) }),
-);
+const displays = useRuleDisplays(() => props.rules);
 
 /** Rules matching an event, in rule order: the first gives the colour, the others are shown as dots. */
 function matchedRules(e: EventView): RuleDisplay[] {
   return matchedRuleDisplays(e.matchedRuleIds, displays.value);
-}
-
-function dayKey(e: EventView): string {
-  const d = new Date(e.startAt);
-  // all-day (time TBD) events are stored at 00:00Z: group them by their UTC date
-  if (e.timeTbd) return d.toISOString().slice(0, 10);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function dayLabel(key: string): string {
@@ -35,7 +25,8 @@ function dayLabel(key: string): string {
 const groups = computed(() => {
   const map = new Map<string, EventView[]>();
   for (const e of props.events) {
-    const k = dayKey(e);
+    // all-day (time TBD) events are stored at 00:00Z: filed under their UTC date
+    const k = eventDayKey(e);
     const list = map.get(k) ?? [];
     list.push(e);
     map.set(k, list);

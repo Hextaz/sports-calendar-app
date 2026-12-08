@@ -3,6 +3,14 @@ const route = useRoute();
 const { loggedIn, user, loginItems, userItems } = useAccount();
 const { active } = useCalendars();
 const { openNew, openEdit } = usePanels();
+const { mode, setMode } = usePlanningView();
+
+/** Agenda = list, Semaine = week grid (#11); both lead back to the home page. */
+function show(m: 'list' | 'week') {
+  setMode(m);
+  if (route.path !== '/') return navigateTo('/');
+}
+const current = (m: 'list' | 'week') => route.path === '/' && (m === 'list' ? mode.value !== 'week' : mode.value === 'week');
 
 function openRules() {
   if (route.path !== '/') return navigateTo('/');
@@ -15,11 +23,11 @@ const item = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-1 te
 
 <template>
   <nav aria-label="Navigation principale" class="fixed inset-x-0 bottom-0 z-30 flex border-t border-default bg-default pb-[env(safe-area-inset-bottom)] md:hidden">
-    <NuxtLink to="/" :class="[item, route.path === '/' ? 'text-primary' : 'text-muted']" :aria-current="route.path === '/' ? 'page' : undefined">
+    <button type="button" :class="[item, current('list') ? 'text-primary' : 'text-muted']" :aria-current="current('list') ? 'page' : undefined" @click="show('list')">
       <UIcon name="i-lucide-list" class="size-5" />
       Agenda
-    </NuxtLink>
-    <button type="button" disabled title="Bientôt disponible" :class="[item, 'cursor-not-allowed text-muted opacity-50']">
+    </button>
+    <button type="button" :class="[item, current('week') ? 'text-primary' : 'text-muted']" :aria-current="current('week') ? 'page' : undefined" @click="show('week')">
       <UIcon name="i-lucide-calendar-range" class="size-5" />
       Semaine
     </button>

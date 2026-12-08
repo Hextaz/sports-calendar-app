@@ -47,7 +47,8 @@ export function applyAntiSpoiler(event: EventView): EventView {
   };
 }
 
-function slotName(slot: EventView['slots'][number] | undefined): string {
+/** Name shown for a slot: short name, full name, label (« Vainqueur QF1 »), else TBD. */
+export function slotName(slot: EventView['slots'][number] | undefined): string {
   if (!slot) return 'TBD';
   return slot.participant?.shortName || slot.participant?.name || slot.label || 'TBD';
 }
@@ -78,6 +79,29 @@ const STATUS_LABEL: Record<EventStatus, string> = {
 
 export function statusLabel(status: EventStatus): string {
   return STATUS_LABEL[status];
+}
+
+/** Status badge of an event in the app (list cards and grid slots); `null` for a plain scheduled event. */
+export interface StatusBadge {
+  label: string;
+  tone: 'live' | 'warning' | 'neutral';
+}
+
+export function statusBadge(event: Pick<EventView, 'status' | 'timeTbd'>): StatusBadge | null {
+  switch (event.status) {
+    case 'live':
+      return { label: 'En direct', tone: 'live' };
+    case 'tentative':
+      return { label: 'À confirmer', tone: 'warning' };
+    case 'postponed':
+      return { label: 'Reporté', tone: 'warning' };
+    case 'finished':
+      return { label: 'Terminé', tone: 'neutral' };
+    case 'cancelled':
+      return { label: 'Annulé', tone: 'neutral' };
+    default:
+      return event.timeTbd ? { label: 'Horaire à confirmer', tone: 'warning' } : null;
+  }
 }
 
 export function estimatedEnd(event: EventView): Date {

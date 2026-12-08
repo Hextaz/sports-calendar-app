@@ -43,8 +43,8 @@
   /* Secondary text (docs/design/README.md « Typographie »): `text-meta`. */
   --text-meta: 13px;
 
-  /* Radii and shadows of the design. `slot`, `dialog` and the shadows are not
-     used yet: week/month slots (#11) and the match dialog (#12) build on them. */
+  /* Radii and shadows of the design. `slot`: week grid slots (#11); `dialog` and
+     the shadows are not used yet: the match dialog (#12) builds on them. */
   --radius-slot: 8px;
   --radius-control: 10px;
   --radius-card: 12px;
