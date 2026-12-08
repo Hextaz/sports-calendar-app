@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { detailScore, detailWhen, durationLabel, participantInitials, phaseTag, slotName, statusLabel, type EventView, type RuleDisplay } from '@sc/shared';
+import { detailScore, detailWhen, durationLabel, participantInitials, phaseTag, slotName, type EventView, type RuleDisplay } from '@sc/shared';
 
 /** Content of the match detail (docs/design/11-detail-match.png), in a popover or a bottom sheet (EventDetail). */
 const props = defineProps<{ event: EventView; rules: RuleDisplay[] }>();
@@ -18,7 +18,8 @@ const heading = computed(() => [props.event.competition.name, phase.value].filte
 const when = computed(() => detailWhen(props.event, new Date()));
 const duration = computed(() => durationLabel(props.event));
 
-const STATUS_COLOR = { live: 'error', tentative: 'warning', postponed: 'warning', cancelled: 'error', finished: 'neutral', scheduled: 'neutral' } as const;
+// same badge as the list cards: nothing for a plain scheduled event
+const badge = computed(() => statusBadgeProps(props.event));
 
 const brokenLogos = reactive(new Set<string>());
 
@@ -44,7 +45,7 @@ function viewRule() {
           <span class="size-1.5 shrink-0 rounded-full" :style="{ background: r.tokens.base }" aria-hidden="true" />
           <span class="truncate">{{ r.label }}</span>
         </span>
-        <UBadge :color="STATUS_COLOR[event.status]" variant="subtle" size="sm" :label="statusLabel(event.status)" />
+        <UBadge v-if="badge" :color="badge.color" variant="subtle" size="sm" :label="badge.label" />
       </div>
       <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" aria-label="Fermer" @click="emit('close')" />
     </div>

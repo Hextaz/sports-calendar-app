@@ -253,6 +253,11 @@ describe('match detail (#12)', () => {
     expect(detailScore(half, false)).toBeNull();
   });
 
+  it('WEB-12: only the two sides shown get a score, never a third slot', () => {
+    const third = { slot: 3, participant: null, label: 'TBD', score: '2' };
+    expect(detailScore({ ...match, slots: [third, ...match.slots] }, false)).toEqual({ kind: 'score', scores: ['1', '3'] });
+  });
+
   it('WEB-13: initials when the logo is missing or broken', () => {
     expect(participantInitials({ name: 'Paris Saint-Germain FC', shortName: 'PSG' })).toBe('PSG');
     expect(participantInitials({ name: 'Stade Rennais FC 1901', shortName: 'Stade Rennais' })).toBe('SRF');

@@ -142,12 +142,13 @@ export function durationLabel(event: EventView): string | null {
 export type DetailScore = { kind: 'score'; scores: string[] } | { kind: 'hidden' };
 
 /**
- * Score of the match detail, in slot order. Anti-spoiler: « Score masqué » for a finished or live
- * match, never a score (the API already strips them, FLT-07). `null`: nothing to show.
+ * Score of the match detail, in slot order, for the two sides it shows (first two slots). Anti-spoiler:
+ * « Score masqué » for a finished or live match, never a score (the API already strips them, FLT-07).
+ * `null`: nothing to show.
  */
 export function detailScore(event: EventView, antiSpoiler: boolean): DetailScore | null {
   if (antiSpoiler) return event.status === 'finished' || event.status === 'live' ? { kind: 'hidden' } : null;
-  const scores = [...event.slots].sort((a, b) => a.slot - b.slot).map((s) => s.score);
+  const scores = [...event.slots].sort((a, b) => a.slot - b.slot).slice(0, 2).map((s) => s.score);
   if (scores.length < 2 || scores.some((s) => s == null)) return null;
   return { kind: 'score', scores: scores.filter((s): s is string => s != null) };
 }
