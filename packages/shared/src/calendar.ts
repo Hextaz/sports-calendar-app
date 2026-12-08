@@ -1,4 +1,4 @@
-import { estimatedEnd, type EventView } from './present.ts';
+import { estimatedEnd, slotName, type EventView } from './present.ts';
 
 /**
  * Pure helpers of the week and month views (#11). Everything is in the browser's local time:
@@ -127,10 +127,15 @@ export interface ClampedSegment extends DaySegment {
   clipped: boolean;
 }
 
-/** Keep every segment inside the hour range (PRE-01): cut at the top, or pinned to it when it ends before. */
+/**
+ * Keep every segment inside the hour range (PRE-01): cut at the top, or pinned to it when it ends before;
+ * cut at the bottom too (the end of a match started the day before does not set the range, so it may end after it).
+ */
 export function clampToRange(segments: readonly DaySegment[], range: HourRange): ClampedSegment[] {
   const top = range.startHour * 60;
-  return segments.map((s) => ({ ...s, startMin: Math.max(s.startMin, top), endMin: Math.max(s.endMin, top), clipped: s.endMin <= top }));
+  const bottom = range.endHour * 60;
+  const within = (m: number) => Math.min(Math.max(m, top), bottom);
+  return segments.map((s) => ({ ...s, startMin: within(s.startMin), endMin: within(s.endMin), clipped: s.endMin <= top }));
 }
 
 export interface LaidOutSegment extends DaySegment {
@@ -182,6 +187,12 @@ export function visibleMatches(event: EventView, hidden: ReadonlySet<string>): E
 }
 
 /**
+ * Most events `/api/events` returns for one query (sorted by start). A response of that size may be
+ * cut: the app says so instead of showing the last days as empty (PRE-09).
+ */
+export const EVENTS_API_LIMIT = 1500;
+
+/**
  * `/api/events` window for days `first`..`last` (inclusive), one extra day on each side (PRE-06):
  * time-TBD events sit at 00:00Z, outside the local days west of UTC, and an event started the night
  * before still shows after midnight. The caller files events by day and drops the rest.
@@ -198,6 +209,6 @@ export function shortTitle(event: Pick<EventView, 'kind' | 'title' | 'slots'>): 
   if (event.kind !== 'match' || event.slots.length < 2) return event.title;
   return [...event.slots]
     .sort((a, b) => a.slot - b.slot)
-    .map((s) => s.participant?.shortName || s.participant?.name || s.label || 'TBD')
+    .map(slotName)
     .join(' – ');
 }

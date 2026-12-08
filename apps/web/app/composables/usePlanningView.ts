@@ -4,9 +4,29 @@ const MODE_KEY = 'sc:planning-view:v1';
 const HIDDEN_KEY = 'sc:hidden-rules:v1';
 const MODES: readonly PlanningMode[] = ['week', 'month', 'list'];
 
+/**
+ * localStorage may be unavailable (blocked storage, some private modes) or full: these preferences
+ * then last for the visit only, the state in memory stays right.
+ */
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // not kept for the next visit (see readStorage)
+  }
+}
+
 function readHidden(): Record<string, string[]> {
   try {
-    const raw = localStorage.getItem(HIDDEN_KEY);
+    const raw = readStorage(HIDDEN_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     return Object.fromEntries(
@@ -33,14 +53,14 @@ export function usePlanningView() {
   /** Read the stored view (browser only). Safe to call several times. */
   function restore() {
     if (mode.value !== null) return;
-    const stored = localStorage.getItem(MODE_KEY);
+    const stored = readStorage(MODE_KEY);
     mode.value = MODES.find((m) => m === stored) ?? (window.matchMedia('(min-width: 768px)').matches ? 'week' : 'list');
     hidden.value = readHidden();
   }
 
   function setMode(m: PlanningMode) {
     mode.value = m;
-    localStorage.setItem(MODE_KEY, m);
+    writeStorage(MODE_KEY, m);
   }
 
   /** Previous / next week or month. */
@@ -72,7 +92,7 @@ export function usePlanningView() {
     if (set.size) next[slug] = [...set];
     else delete next[slug];
     hidden.value = next;
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    writeStorage(HIDDEN_KEY, JSON.stringify(next));
   }
 
   return { mode, anchor, restore, setMode, shift, goToday, showWeekOf, hiddenRules, toggleRule };

@@ -9,6 +9,7 @@ import {
   filterOnlyConfig,
   matchedRuleDisplays,
   ruleDisplays,
+  statusBadge,
   toIcsEvent,
   type EventView,
 } from './present.ts';
@@ -49,6 +50,17 @@ describe('eventSummary', () => {
   it('falls back to labels for unknown participants', () => {
     const tbd: EventView = { ...match, slots: [{ slot: 1, participant: null, label: null, score: null }, { slot: 2, participant: null, label: 'Winner UB SF1', score: null }] };
     expect(eventSummary(tbd)).toBe('[CoD] TBD vs Winner UB SF1 · Call of Duty League');
+  });
+});
+
+describe('statusBadge', () => {
+  it('labels the statuses shown in the app, a plain scheduled event has no badge', () => {
+    expect(statusBadge({ status: 'tentative', timeTbd: false })).toEqual({ label: 'À confirmer', tone: 'warning' });
+    expect(statusBadge({ status: 'live', timeTbd: false })).toEqual({ label: 'En direct', tone: 'live' });
+    expect(statusBadge({ status: 'postponed', timeTbd: false })?.label).toBe('Reporté');
+    expect(statusBadge({ status: 'finished', timeTbd: false })?.label).toBe('Terminé');
+    expect(statusBadge({ status: 'scheduled', timeTbd: true })).toEqual({ label: 'Horaire à confirmer', tone: 'warning' });
+    expect(statusBadge({ status: 'scheduled', timeTbd: false })).toBeNull();
   });
 });
 

@@ -12,7 +12,9 @@ const byDay = computed(() => {
   const map = new Map<string, EventView[]>();
   for (const e of props.events) {
     const k = eventDayKey(e);
-    map.set(k, [...(map.get(k) ?? []), e]);
+    const list = map.get(k);
+    if (list) list.push(e);
+    else map.set(k, [e]);
   }
   // all-day (time TBD) first, then by time
   for (const list of map.values()) list.sort((a, b) => Number(b.timeTbd) - Number(a.timeTbd) || a.startAt.localeCompare(b.startAt));

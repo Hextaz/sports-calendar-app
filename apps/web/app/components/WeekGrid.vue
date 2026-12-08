@@ -10,6 +10,7 @@ import {
   matchedRuleDisplays,
   shortTitle,
   splitAtMidnight,
+  statusBadge,
   type ClampedSegment,
   type EventView,
   type LaidOutSegment,
@@ -21,6 +22,8 @@ const props = defineProps<{ days: string[]; events: EventView[]; displays: Map<s
 
 const HOUR_PX = 52;
 const MIN_SLOT_MIN = 30;
+/** Finished events are greyed out: neutral background, text and border of docs/design/README.md. */
+const FINISHED = { background: '#F1F5F9', color: '#64748B', borderColor: '#E2E8F0' } as const;
 
 const daySet = computed(() => new Set(props.days));
 
@@ -28,9 +31,11 @@ const daySet = computed(() => new Set(props.days));
 const tbdByDay = computed(() => {
   const map = new Map<string, EventView[]>();
   for (const e of props.events) {
-    if (!e.timeTbd || !daySet.value.has(eventDayKey(e))) continue;
     const k = eventDayKey(e);
-    map.set(k, [...(map.get(k) ?? []), e]);
+    if (!e.timeTbd || !daySet.value.has(k)) continue;
+    const list = map.get(k);
+    if (list) list.push(e);
+    else map.set(k, [e]);
   }
   return map;
 });
@@ -62,10 +67,7 @@ function slotStyle(s: LaidOutSegment) {
   const top = ((s.startMin - range.value.startHour * 60) / 60) * HOUR_PX;
   const height = (Math.max(s.endMin - s.startMin, MIN_SLOT_MIN) / 60) * HOUR_PX;
   const t = rulesOf(s.event)[0]?.tokens;
-  const colours =
-    s.event.status === 'finished' || !t
-      ? { background: '#F1F5F9', color: '#64748B', borderColor: '#E2E8F0' }
-      : { background: t.tint, color: t.ink, borderColor: `${t.base}40` };
+  const colours = s.event.status === 'finished' || !t ? FINISHED : { background: t.tint, color: t.ink, borderColor: `${t.base}40` };
   return {
     top: `${top}px`,
     height: `${height - 2}px`,
@@ -77,9 +79,7 @@ function slotStyle(s: LaidOutSegment) {
 
 function chipStyle(e: EventView) {
   const t = rulesOf(e)[0]?.tokens;
-  return e.status === 'finished' || !t
-    ? { background: '#F1F5F9', color: '#64748B', borderColor: '#E2E8F0' }
-    : { background: t.tint, color: t.ink, borderColor: t.base };
+  return e.status === 'finished' || !t ? FINISHED : { background: t.tint, color: t.ink, borderColor: t.base };
 }
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -90,9 +90,8 @@ function detail(e: EventView): string {
     if (scores.length >= 2 && scores.every((s) => s != null)) return `Terminé · ${scores.join(' – ')}`;
     return props.antiSpoiler ? 'Terminé · score masqué' : 'Terminé';
   }
-  if (e.status === 'live') return 'En direct';
-  if (e.status === 'postponed') return 'Reporté';
-  return e.kind === 'match' ? e.competition.name : e.series.name;
+  // live, tentative (« À confirmer », like the list) or postponed; otherwise where it is played
+  return statusBadge(e)?.label ?? (e.kind === 'match' ? e.competition.name : e.series.name);
 }
 
 /** Time line of a slot: start, or « suite » / « jusqu'à 00:30 » for the end of a match started the day before. */

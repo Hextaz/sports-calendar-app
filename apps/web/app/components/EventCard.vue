@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getDiscipline, type EventView, type RuleDisplay } from '@sc/shared';
+import { getDiscipline, slotName, statusBadge, type EventView, type RuleDisplay } from '@sc/shared';
 
 /** `rules`: the programme's rules matching this event, in priority order (first = colour). */
 const props = defineProps<{ event: EventView; rules: RuleDisplay[] }>();
@@ -21,26 +21,13 @@ const time = computed(() =>
 const stream = computed(() => props.event.streams.find((s) => s.main) ?? props.event.streams[0]);
 const isMatch = computed(() => props.event.kind === 'match' && sortedSlots.value.length >= 2);
 
-const statusBadge = computed(() => {
-  switch (props.event.status) {
-    case 'live':
-      return { label: 'En direct', color: 'error' as const };
-    case 'tentative':
-      return { label: 'À confirmer', color: 'warning' as const };
-    case 'postponed':
-      return { label: 'Reporté', color: 'warning' as const };
-    case 'finished':
-      return { label: 'Terminé', color: 'neutral' as const };
-    default:
-      return props.event.timeTbd ? { label: 'Horaire à confirmer', color: 'warning' as const } : null;
-  }
+const TONE_COLOR = { live: 'error', warning: 'warning', neutral: 'neutral' } as const;
+const badge = computed(() => {
+  const b = statusBadge(props.event);
+  return b ? { label: b.label, color: TONE_COLOR[b.tone] } : null;
 });
 
 const brokenLogos = reactive(new Set<string>());
-
-function slotName(s: EventView['slots'][number]) {
-  return s.participant?.shortName || s.participant?.name || s.label || 'TBD';
-}
 </script>
 
 <template>
@@ -72,7 +59,7 @@ function slotName(s: EventView['slots'][number]) {
           />
           <span class="sr-only">Aussi dans : {{ others.map((r) => r.label).join(', ') }}</span>
         </span>
-        <UBadge v-if="statusBadge" :color="statusBadge.color" variant="subtle" size="sm" :label="statusBadge.label" />
+        <UBadge v-if="badge" :color="badge.color" variant="subtle" size="sm" :label="badge.label" />
       </div>
 
       <div v-if="isMatch" class="flex flex-col gap-1">

@@ -22,7 +22,9 @@ beforeAll(() => {
   process.env.TZ = 'Europe/Paris';
 });
 afterAll(() => {
-  process.env.TZ = previousTz;
+  // assigning `undefined` would store the string "undefined", an invalid zone
+  if (previousTz === undefined) delete process.env.TZ;
+  else process.env.TZ = previousTz;
 });
 
 function ev(over: Partial<EventView> = {}): EventView {
@@ -170,6 +172,12 @@ describe('clampToRange', () => {
     // inside the range: unchanged
     const [e] = clampToRange([seg('c', 18 * 60, 20 * 60)], { startHour: 17, endHour: 24 });
     expect(e).toMatchObject({ startMin: 18 * 60, endMin: 20 * 60, clipped: false });
+  });
+
+  it('PRE-01: cuts at the bottom of the grid the end of a match that goes past it', () => {
+    // started the day before and lasting the whole day (bad end time from a source): never below the grid
+    const [c] = clampToRange([{ ...seg('a', 0, 1440), continuesBefore: true }], { startHour: 17, endHour: 23 });
+    expect(c).toMatchObject({ startMin: 17 * 60, endMin: 23 * 60, clipped: false });
   });
 });
 

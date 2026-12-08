@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {
+  EVENTS_API_LIMIT,
   dayStart,
   eventDayKey,
   fetchWindow,
   filterOnlyConfig,
   localDayKey,
   monthGrid,
+  splitAtMidnight,
   visibleMatches,
   weekDays,
   type CalendarViewConfig,
@@ -71,8 +73,21 @@ const gridEvents = computed(() =>
     return gridSet.value.has(eventDayKey(e));
   }),
 );
-/** Nothing starts in the displayed period (events of the extra days fetched around it do not count). */
-const periodEmpty = computed(() => !shown.value.some((e) => gridSet.value.has(eventDayKey(e))));
+/**
+ * Nothing shown in the displayed period (events of the extra days fetched around it do not count).
+ * Week: the end of a match started the night before counts (PRE-01); month: events by start day.
+ */
+const periodEmpty = computed(() =>
+  !gridEvents.value.some((e) =>
+    mode.value === 'week' && !e.timeTbd ? splitAtMidnight(e).some((s) => gridSet.value.has(s.day)) : gridSet.value.has(eventDayKey(e)),
+  ),
+);
+/** The API returned as many events as it can: the last ones of the period may be missing (PRE-09). */
+const truncated = computed(() => data.value.length >= EVENTS_API_LIMIT);
+const lastLoaded = computed(() => {
+  const last = data.value[data.value.length - 1];
+  return last ? new Date(last.startAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+});
 
 const listEvents = computed(() =>
   showPast.value ? shown.value : shown.value.filter((e) => e.status !== 'finished' || now.value - new Date(e.startAt).getTime() < 3 * 3_600_000),
@@ -133,6 +148,14 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
     </div>
 
     <UAlert v-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
+    <UAlert
+      v-else-if="truncated"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="Trop d'événements pour cette période"
+      :description="`Seuls les ${EVENTS_API_LIMIT} premiers sont affichés, jusqu'au ${lastLoaded}. Affine tes règles pour tout voir.`"
+    />
 
     <!-- Week / month -->
     <template v-if="mode === 'week' || mode === 'month'">
