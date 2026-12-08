@@ -130,7 +130,7 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
       <div v-if="tbdByDay.size" class="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-default">
         <div class="px-1 py-1.5 text-right text-[11px] leading-tight text-muted">Heure à confirmer</div>
         <div v-for="d in days" :key="d" class="flex min-w-0 flex-col gap-1 border-l border-muted p-1">
-          <EventPopover v-for="e in tbdByDay.get(d) ?? []" :key="e.id" :event="e" :rules="rulesOf(e)">
+          <EventDetail v-for="e in tbdByDay.get(d) ?? []" :key="e.id" :event="e" :rules="rulesOf(e)">
             <button
               type="button"
               class="truncate rounded-md border border-dashed px-1.5 py-0.5 text-left text-xs font-semibold"
@@ -139,7 +139,7 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
             >
               {{ shortTitle(e) }}
             </button>
-          </EventPopover>
+          </EventDetail>
         </div>
       </div>
 
@@ -162,7 +162,7 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
           class="relative border-l border-muted"
           :style="{ backgroundImage: `repeating-linear-gradient(to bottom, var(--ui-border-muted) 0 1px, transparent 1px ${HOUR_PX}px)` }"
         >
-          <EventPopover v-for="s in byDay.get(d) ?? []" :key="`${s.event.id}-${s.day}`" :event="s.event" :rules="rulesOf(s.event)">
+          <EventDetail v-for="s in byDay.get(d) ?? []" :key="`${s.event.id}-${s.day}`" :event="s.event" :rules="rulesOf(s.event)">
             <button
               type="button"
               class="absolute overflow-hidden rounded-slot border px-1.5 py-1 text-left text-xs leading-tight focus-visible:outline-2 focus-visible:outline-primary"
@@ -185,7 +185,7 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
               <span class="block truncate opacity-80">{{ detail(s.event) }}</span>
               <UIcon v-if="s.continuesAfter" name="i-lucide-corner-right-down" class="absolute right-1 bottom-0.5 size-3 opacity-70" aria-hidden="true" />
             </button>
-          </EventPopover>
+          </EventDetail>
 
           <!-- « now » line -->
           <div v-if="d === today && nowTop !== null" class="pointer-events-none absolute inset-x-0 z-10" :style="{ top: `${nowTop}px` }" aria-hidden="true">

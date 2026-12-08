@@ -14,8 +14,17 @@ import {
   type EventView,
 } from '@sc/shared';
 
-/** `slug`: the calendar shown, keys the rules unchecked in the legend on this device. */
-const props = defineProps<{ config: CalendarViewConfig; slug: string }>();
+/**
+ * `slug`: the calendar shown, keys the rules unchecked in the legend on this device.
+ * `editable`: the user's own programme, whose rules the match detail can open in the editor.
+ */
+const props = defineProps<{ config: CalendarViewConfig; slug: string; editable?: boolean }>();
+
+const { openEdit } = usePanels();
+provideEventDetail({
+  antiSpoiler: computed(() => props.config.antiSpoiler),
+  viewRule: props.editable ? (ruleId) => openEdit({ focusRule: ruleId }) : null,
+});
 
 const { mode, anchor, restore, shift, goToday, showWeekOf, hiddenRules, toggleRule } = usePlanningView();
 // rendered in the browser only (ClientOnly): the stored view is known before the first fetch

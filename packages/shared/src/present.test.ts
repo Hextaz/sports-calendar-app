@@ -1,13 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CalendarViewConfigSchema, FilterRuleSchema } from './contracts/filters.ts';
 import {
   applyAntiSpoiler,
   describeRule,
   describeRuleKind,
+  detailScore,
+  detailWhen,
+  durationLabel,
   estimatedEnd,
   eventSummary,
   filterOnlyConfig,
   matchedRuleDisplays,
+  participantInitials,
+  phaseTag,
   ruleDisplays,
   statusBadge,
   toIcsEvent,
@@ -183,5 +188,85 @@ describe('filterOnlyConfig', () => {
     expect(filtered).toMatchObject({ antiSpoiler: true, rules: [{ id: 'a', participants: ['pandascore:129570'] }] });
     expect(filterOnlyConfig({ ...config, rules: [{ ...config.rules[0]!, color: '#ABCDEF', label: 'X' }] })).toEqual(filtered);
     expect(CalendarViewConfigSchema.safeParse(filtered).success).toBe(true);
+  });
+});
+
+describe('match detail (#12)', () => {
+  // dates are shown in the browser's local time: pin a zone so the tests never depend on the machine
+  const previousTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Paris';
+  });
+  afterAll(() => {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  });
+
+  const now = new Date('2026-12-01T12:00:00Z');
+  const football: EventView = {
+    ...match,
+    discipline: 'football',
+    status: 'scheduled',
+    startAt: '2026-12-06T19:45:00Z',
+    tags: ['league'],
+    slots: [
+      { slot: 1, participant: { ref: 'football-data:524', name: 'Paris Saint-Germain FC', shortName: 'PSG', countryCode: 'FR', logoUrl: null, organization: null }, label: null, score: null },
+      { slot: 2, participant: { ref: 'football-data:529', name: 'Stade Rennais FC 1901', shortName: 'Stade Rennais', countryCode: 'FR', logoUrl: null, organization: null }, label: null, score: null },
+    ],
+  };
+
+  it('WEB-10: date and local time, year only when it is not the current one', () => {
+    expect(detailWhen(football, now)).toBe('Dimanche 6 décembre · 20:45');
+    expect(detailWhen({ ...football, startAt: '2027-01-09T19:45:00Z' }, now)).toBe('Samedi 9 janvier 2027 · 20:45');
+  });
+
+  it('WEB-10: unknown time shows « Horaire à confirmer » on its UTC date, and no duration', () => {
+    // stored at 00:00Z: Sunday 6 December, never shifted to 01:00 or to the previous day
+    const tbd = { ...football, startAt: '2026-12-06T00:00:00Z', timeTbd: true };
+    expect(detailWhen(tbd, now)).toBe('Dimanche 6 décembre · Horaire à confirmer');
+    expect(durationLabel(tbd)).toBeNull();
+  });
+
+  it('WEB-11: estimated duration from the discipline and the format, exact when the end is known', () => {
+    expect(durationLabel(football)).toBe('≈ 1 h 55');
+    expect(durationLabel(match)).toBe('≈ 2 h'); // CoD bo5
+    expect(durationLabel({ ...football, discipline: 'ow', tags: [] })).toBe('≈ 20 min');
+    expect(durationLabel({ ...football, endAt: '2026-12-06T21:30:00Z' })).toBe('1 h 45');
+  });
+
+  it('WEB-12: score of a match, ordered by slot', () => {
+    expect(detailScore(match, false)).toEqual({ kind: 'score', scores: ['1', '3'] });
+  });
+
+  it('WEB-12: anti-spoiler shows « Score masqué » for a finished or live match, never a score', () => {
+    expect(detailScore(applyAntiSpoiler(match), true)).toEqual({ kind: 'hidden' });
+    expect(detailScore({ ...applyAntiSpoiler(match), status: 'live' }, true)).toEqual({ kind: 'hidden' });
+    // defensive: even if a score slipped through, anti-spoiler never shows it
+    expect(detailScore(match, true)).toEqual({ kind: 'hidden' });
+  });
+
+  it('WEB-12: nothing for a match not played yet, cancelled, or with a missing score', () => {
+    expect(detailScore(football, false)).toBeNull();
+    expect(detailScore(football, true)).toBeNull();
+    expect(detailScore({ ...football, status: 'cancelled' }, true)).toBeNull();
+    const half: EventView = { ...match, slots: match.slots.map((s, i) => (i === 0 ? { ...s, score: null } : s)) };
+    expect(detailScore(half, false)).toBeNull();
+  });
+
+  it('WEB-13: initials when the logo is missing or broken', () => {
+    expect(participantInitials({ name: 'Paris Saint-Germain FC', shortName: 'PSG' })).toBe('PSG');
+    expect(participantInitials({ name: 'Stade Rennais FC 1901', shortName: 'Stade Rennais' })).toBe('SRF');
+    // particles (« de », « la »…) are skipped
+    expect(participantInitials({ name: 'Olympique de Marseille', shortName: 'Marseille' })).toBe('OM');
+    expect(participantInitials({ name: 'Fnatic', shortName: null })).toBe('FNA');
+    expect(participantInitials({ name: 'G2 Esports', shortName: 'g2' })).toBe('G2');
+    expect(participantInitials({ name: '  ', shortName: null })).toBe('?');
+  });
+
+  it('WEB-14: phase from the most specific stage tag', () => {
+    expect(phaseTag(['knockout', 'final'])).toBe('final');
+    expect(phaseTag(['bo5', 'playoffs'])).toBe('playoffs');
+    expect(phaseTag(['group_stage', 'cup'])).toBe('group_stage');
+    expect(phaseTag(['league', 'bo3'])).toBeNull();
   });
 });
