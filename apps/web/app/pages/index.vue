@@ -52,7 +52,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
             <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Ajouter une règle" @click="openEdit({ addRule: true })" />
           </div>
         </div>
-        <Planning :key="active.slug" :config="active.config" :slug="active.slug" />
+        <Planning :key="active.slug" :config="active.config" :slug="active.slug" editable />
       </section>
 
       <template #fallback>

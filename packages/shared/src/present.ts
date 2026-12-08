@@ -112,6 +112,68 @@ export function estimatedEnd(event: EventView): Date {
   return new Date(new Date(event.startAt).getTime() + minutes * factor * 60_000);
 }
 
+/** Date line of the match detail: « Samedi 6 décembre · 20:45 », the year only when it is not `now`'s. */
+export function detailWhen(event: Pick<EventView, 'startAt' | 'timeTbd'>, now: Date): string {
+  const start = new Date(event.startAt);
+  // time TBD: stored at 00:00Z, shown on its UTC date like the list (PRE-04)
+  const timeZone = event.timeTbd ? 'UTC' : undefined;
+  const year = Number(start.toLocaleDateString('fr-FR', { year: 'numeric', timeZone }));
+  const date = start.toLocaleDateString('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(year !== now.getFullYear() ? { year: 'numeric' } : {}),
+    timeZone,
+  });
+  const time = event.timeTbd ? 'Horaire à confirmer' : start.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return `${date.charAt(0).toUpperCase()}${date.slice(1)} · ${time}`;
+}
+
+/** « ≈ 1 h 55 » (estimated from the discipline and the format), « 1 h 45 » when the end is known; `null` if the time is unknown. */
+export function durationLabel(event: EventView): string | null {
+  if (event.timeTbd) return null;
+  const minutes = Math.round((estimatedEnd(event).getTime() - new Date(event.startAt).getTime()) / 60_000);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const text = h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+  return event.endAt ? text : `≈ ${text}`;
+}
+
+export type DetailScore = { kind: 'score'; scores: string[] } | { kind: 'hidden' };
+
+/**
+ * Score of the match detail, in slot order, for the two sides it shows (first two slots). Anti-spoiler:
+ * « Score masqué » for a finished or live match, never a score (the API already strips them, FLT-07).
+ * `null`: nothing to show.
+ */
+export function detailScore(event: EventView, antiSpoiler: boolean): DetailScore | null {
+  if (antiSpoiler) return event.status === 'finished' || event.status === 'live' ? { kind: 'hidden' } : null;
+  const scores = [...event.slots].sort((a, b) => a.slot - b.slot).slice(0, 2).map((s) => s.score);
+  if (scores.length < 2 || scores.some((s) => s == null)) return null;
+  return { kind: 'score', scores: scores.filter((s): s is string => s != null) };
+}
+
+/** Shown in place of a missing or broken logo: short name up to 4 characters, else initials (« SRF »). */
+export function participantInitials(p: { name: string; shortName: string | null }): string {
+  const short = p.shortName?.trim();
+  if (short && short.length <= 4) return short.toUpperCase();
+  const words = p.name.split(/[\s\-–]+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter((w) => /^\p{L}/u.test(w));
+  if (!words.length) return '?';
+  // « Olympique de Marseille » ⇒ OM: lowercase particles are skipped when capitalised words remain
+  const capitalised = words.filter((w) => /^\p{Lu}/u.test(w));
+  const kept = capitalised.length >= 2 ? capitalised : words;
+  const text = kept.length === 1 ? kept[0]!.slice(0, 3) : kept.slice(0, 3).map((w) => w[0]).join('');
+  return text.toUpperCase();
+}
+
+/** Stage tags, most specific first. */
+const PHASE_TAGS = ['final', 'knockout', 'playoffs', 'group_stage', 'league_stage'] as const;
+
+/** Phase shown next to the competition in the match detail (most specific stage tag), `null` if none. */
+export function phaseTag(tags: readonly string[]): (typeof PHASE_TAGS)[number] | null {
+  return PHASE_TAGS.find((t) => tags.includes(t)) ?? null;
+}
+
 export function toIcsEvent(event: EventView, domain: string): IcsEvent {
   const lines: string[] = [];
   if (event.kind === 'match') lines.push(event.title);

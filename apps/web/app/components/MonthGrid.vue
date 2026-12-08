@@ -57,7 +57,7 @@ const dayLabel = (d: string) => dayStart(d).toLocaleDateString('fr-FR', { weekda
           >
             {{ dayStart(d).getDate() }}
           </button>
-          <EventPopover v-for="e in (byDay.get(d) ?? []).slice(0, MAX_PER_DAY)" :key="e.id" :event="e" :rules="rulesOf(e)">
+          <EventDetail v-for="e in (byDay.get(d) ?? []).slice(0, MAX_PER_DAY)" :key="e.id" :event="e" :rules="rulesOf(e)">
             <button
               type="button"
               class="flex min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs hover:bg-elevated"
@@ -68,7 +68,7 @@ const dayLabel = (d: string) => dayStart(d).toLocaleDateString('fr-FR', { weekda
               <span class="shrink-0 text-muted tabular-nums">{{ fmtTime(e) }}</span>
               <span class="truncate text-default">{{ shortTitle(e) }}</span>
             </button>
-          </EventPopover>
+          </EventDetail>
           <button
             v-if="extra(d)"
             type="button"

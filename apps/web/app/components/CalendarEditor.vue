@@ -3,7 +3,7 @@ import { describeRule, nextRuleColor, withExplicitColors, type CalendarViewConfi
 import type { LocalCalendar } from '~/composables/useCalendars';
 
 const open = defineModel<boolean>('open', { default: false });
-const props = defineProps<{ calendar?: LocalCalendar | null; preset?: { name: string; rules: FilterRule[] } | null; addRule?: boolean }>();
+const props = defineProps<{ calendar?: LocalCalendar | null; preset?: { name: string; rules: FilterRule[] } | null; addRule?: boolean; focusRule?: string | null }>();
 const emit = defineEmits<{ saved: [calendar: LocalCalendar] }>();
 
 const { save, remove } = useCalendars();
@@ -16,6 +16,9 @@ const antiSpoiler = ref(false);
 const rules = ref<FilterRule[]>([]);
 const wizardOpen = ref(false);
 const saving = ref(false);
+/** Rule opened from the match detail (« Voir la règle »): highlighted and scrolled into view. */
+const highlighted = ref<string | null>(null);
+const ruleItems = useTemplateRef<HTMLElement[]>('ruleItems');
 
 watch(
   open,
@@ -28,9 +31,22 @@ watch(
     // positional colours become explicit, so that reordering the rules keeps each one's colour
     rules.value = withExplicitColors(structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? [])));
     wizardOpen.value = props.addRule ?? false;
+    // a rule removed since the planning was loaded: nothing to highlight
+    highlighted.value = rules.value.some((r) => r.id === props.focusRule) ? (props.focusRule ?? null) : null;
+    if (highlighted.value) void scrollToRule(highlighted.value);
   },
   { immediate: true },
 );
+
+/** Waits for the slideover to render its body, then brings the rule into view. */
+async function scrollToRule(id: string) {
+  for (let i = 0; i < 10; i++) {
+    await nextTick();
+    const el = ruleItems.value?.find((li) => li.dataset.ruleId === id);
+    if (el) return el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+}
 
 function addRule(rule: FilterRule) {
   rules.value = [...rules.value, { ...rule, color: rule.color ?? nextRuleColor(rules.value) }];
@@ -100,7 +116,15 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
             Un match présent dans plusieurs règles prend la couleur de la première de la liste.
           </p>
           <ul class="flex flex-col gap-2">
-            <li v-for="(r, i) in rules" :key="r.id" class="flex items-start gap-2 rounded-lg border border-default p-2.5">
+            <li
+              v-for="(r, i) in rules"
+              ref="ruleItems"
+              :key="r.id"
+              :data-rule-id="r.id"
+              class="flex items-start gap-2 rounded-lg border p-2.5"
+              :class="r.id === highlighted ? 'border-primary ring-2 ring-primary/30' : 'border-default'"
+              :aria-current="r.id === highlighted ? 'true' : undefined"
+            >
               <UPopover>
                 <button
                   type="button"
