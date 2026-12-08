@@ -1,5 +1,7 @@
 import type { DisciplineDef } from '@sc/shared';
 
+export type { CatalogBrowse, CatalogItem } from '@sc/shared';
+
 export interface DisciplineWithCount extends DisciplineDef {
   upcoming: number;
 }
@@ -28,6 +30,16 @@ export interface OrganizationItem {
   name: string;
   countryCode: string | null;
   disciplines: string[];
+  upcoming: number;
+  nextAt: string | null;
+}
+
+/** Competitions of a team (/api/catalog/team-series). */
+export interface TeamSeriesItem {
+  slug: string;
+  name: string;
+  upcoming: number;
+  nextAt: string | null;
 }
 
 export function useDisciplines() {

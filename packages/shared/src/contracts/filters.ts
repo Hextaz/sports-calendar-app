@@ -16,6 +16,11 @@ import { DISCIPLINE_SLUGS } from './disciplines.ts';
  */
 
 const ref = z.string().regex(/^[a-z0-9-]+:[^\s]+$/, 'expected "<source>:<externalId>"');
+/** "<source>:<externalId>" of a participant or competition (also validates API query params). */
+export const StableRefSchema = ref;
+
+/** Participants of one rule. */
+export const MAX_RULE_PARTICIPANTS = 100;
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 const tag = z.string().regex(/^[a-z0-9_]+$/);
 
@@ -33,7 +38,7 @@ export const FilterRuleSchema = z
     disciplines: z.array(z.enum(DISCIPLINE_SLUGS)).max(20).optional(),
     series: z.array(slug).max(50).optional(),
     competitions: z.array(ref).max(50).optional(),
-    participants: z.array(ref).max(100).optional(),
+    participants: z.array(ref).max(MAX_RULE_PARTICIPANTS).optional(),
     organizations: z.array(slug).max(50).optional(),
     /** ISO 3166-1 alpha-2, matches events where at least one participant has this country. */
     countries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(50).optional(),
