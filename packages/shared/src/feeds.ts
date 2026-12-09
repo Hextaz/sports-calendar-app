@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { CalendarViewConfig, FilterRule } from './contracts/filters.ts';
 import { ruleColor } from './palette.ts';
-import { describeRule, type EventView, type RuleNames } from './present.ts';
+import type { IcsEvent } from './ics/generate.ts';
+import { describeRule, toIcsEvent, type EventView, type RuleNames } from './present.ts';
 
 /**
  * One .ics feed per rule (#9): calendar apps apply a single colour per subscription,
@@ -67,8 +68,10 @@ export function resolveRuleFeed(viewName: string, config: Pick<CalendarViewConfi
   return { kind: 'rule', ruleId, name: ruleFeedName(viewName, rule, names), color: ruleColor(rule, index) };
 }
 
-/** Longest rule prefix in the combined feed titles, in characters (« … » included). */
+/** Longest rule prefix in the combined feed titles, in user-perceived characters (« … » included). */
 export const SUMMARY_PREFIX_MAX = 20;
+
+const graphemes = new Intl.Segmenter('fr', { granularity: 'grapheme' });
 
 /**
  * Prefix of an event title in the combined feed (#14): the name of its FIRST matching rule
@@ -85,9 +88,23 @@ export function combinedSummaryPrefix(
   const firstId = event.matchedRuleIds[0];
   const rule = config.rules.find((r) => r.id === firstId);
   if (!rule) return undefined;
-  const label = describeRule(rule, names).replace(/\s+/g, ' ').trim();
-  // a label of blanks only: no empty « [] » prefix
-  if (!label) return undefined;
-  const chars = [...label];
+  // a label of blanks only (stored before the explorer trimmed it) names nothing: use the generated name
+  const { label: _label, ...unlabelled } = rule;
+  const label = describeRule(rule.label?.trim() ? rule : unlabelled, names).replace(/\s+/g, ' ').trim();
+  // cut between graphemes, never inside a flag or an emoji sequence
+  const chars = Array.from(graphemes.segment(label), (s) => s.segment);
   return chars.length > SUMMARY_PREFIX_MAX ? `${chars.slice(0, SUMMARY_PREFIX_MAX - 1).join('').trimEnd()}…` : label;
+}
+
+/** Which feed is rendered: only the combined one may prefix titles (ICS-13). */
+export type FeedTarget = { kind: 'combined'; config: Pick<CalendarViewConfig, 'rules' | 'prefixSummary'> } | { kind: 'rule' };
+
+/**
+ * ICS events of a subscription feed. The combined feed prefixes each title with its rule when the
+ * programme opted in (#14); a rule feed never does, its subscription colour already names the rule.
+ */
+export function feedIcsEvents(events: readonly EventView[], domain: string, target: FeedTarget, names: RuleNames): IcsEvent[] {
+  return events.map((e) =>
+    toIcsEvent(e, domain, { summaryPrefix: target.kind === 'combined' ? combinedSummaryPrefix(e, target.config, names) : undefined }),
+  );
 }
