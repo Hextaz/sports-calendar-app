@@ -56,16 +56,20 @@ export function slotName(slot: EventView['slots'][number] | undefined): string {
 /** Human title: "[CoD] TOR vs PAR · Call of Duty League" or "[F1] Bahrain Grand Prix – Race". */
 export function eventSummary(event: EventView): string {
   const d = getDiscipline(event.discipline);
-  const prefix = `[${d?.shortName ?? event.discipline}]`;
+  return `[${d?.shortName ?? event.discipline}] ${summaryBody(event)}`;
+}
+
+/** Title without its bracketed prefix: "TOR vs PAR · Call of Duty League". */
+function summaryBody(event: EventView): string {
   if (event.kind === 'match' && event.slots.length >= 2) {
     const sorted = [...event.slots].sort((a, b) => a.slot - b.slot);
     const vs = sorted.map((s) => {
       const name = slotName(s);
       return s.score != null ? `${name} (${s.score})` : name;
     });
-    return `${prefix} ${vs.join(' vs ')} · ${event.series.name}`;
+    return `${vs.join(' vs ')} · ${event.series.name}`;
   }
-  return `${prefix} ${event.title}`;
+  return event.title;
 }
 
 const STATUS_LABEL: Record<EventStatus, string> = {
@@ -174,7 +178,11 @@ export function phaseTag(tags: readonly string[]): (typeof PHASE_TAGS)[number] |
   return PHASE_TAGS.find((t) => tags.includes(t)) ?? null;
 }
 
-export function toIcsEvent(event: EventView, domain: string): IcsEvent {
+/**
+ * `summaryPrefix` (combined feed, #14): text shown in brackets in place of the discipline
+ * (« [PSG] Lens vs PSG · Ligue 1 »). Escaped with the rest of the SUMMARY by generateIcs (ICS-11).
+ */
+export function toIcsEvent(event: EventView, domain: string, options: { summaryPrefix?: string } = {}): IcsEvent {
   const lines: string[] = [];
   if (event.kind === 'match') lines.push(event.title);
   lines.push(event.competition.name);
@@ -194,7 +202,7 @@ export function toIcsEvent(event: EventView, domain: string): IcsEvent {
     start: new Date(event.startAt),
     end: estimatedEnd(event),
     allDay: event.timeTbd,
-    summary: eventSummary(event),
+    summary: options.summaryPrefix ? `[${options.summaryPrefix}] ${summaryBody(event)}` : eventSummary(event),
     description: lines.join('\n'),
     location: event.venue ?? undefined,
     url: mainStream?.url ?? event.url ?? undefined,
@@ -265,9 +273,10 @@ export function matchedRuleDisplays(matchedRuleIds: readonly string[], displays:
 }
 
 /**
- * The config without display-only fields (colour, label): they do not change which events match,
+ * The config without display-only fields (colour, label, feed title prefix): they do not change which events match,
  * so leaving them out of `?c=` keeps the events query and its CDN cache key stable when they change.
  */
 export function filterOnlyConfig(config: CalendarViewConfig): CalendarViewConfig {
-  return { ...config, rules: config.rules.map(({ color: _color, label: _label, ...rule }) => rule) };
+  const { prefixSummary: _prefixSummary, ...rest } = config;
+  return { ...rest, rules: config.rules.map(({ color: _color, label: _label, ...rule }) => rule) };
 }

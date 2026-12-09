@@ -20,6 +20,8 @@ const name = ref('');
 // saved_views.color: no longer shown (colours belong to rules), kept as stored
 const color = ref<string | null>(null);
 const antiSpoiler = ref(false);
+/** Rule name at the start of the combined feed titles (#14): on for new programmes, opt-in for older ones (ICS-12). */
+const prefixSummary = ref(true);
 const rules = ref<FilterRule[]>([]);
 const explorerOpen = ref(false);
 /** Rule reopened in the explorer (« Modifier »); null: adding rules. */
@@ -42,6 +44,7 @@ watch(
     name.value = c?.name ?? props.preset?.name ?? 'Mon programme';
     color.value = c?.color ?? null;
     antiSpoiler.value = c?.config.antiSpoiler ?? false;
+    prefixSummary.value = c ? (c.config.prefixSummary ?? false) : true;
     // positional colours become explicit, so that reordering the rules keeps each one's colour
     rules.value = withExplicitColors(structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? [])));
     editedRule.value = null;
@@ -101,7 +104,7 @@ async function submit() {
   if (!rules.value.length) return;
   saving.value = true;
   try {
-    const config: CalendarViewConfig = { version: 1, antiSpoiler: antiSpoiler.value, rules: rules.value };
+    const config: CalendarViewConfig = { version: 1, antiSpoiler: antiSpoiler.value, prefixSummary: prefixSummary.value, rules: rules.value };
     const saved = await save({ slug: props.calendar?.slug, name: name.value.trim() || 'Mon programme', color: color.value, config });
     emit('saved', saved);
     open.value = false;
@@ -205,6 +208,11 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
         </div>
 
         <USwitch v-model="antiSpoiler" label="Mode anti-spoiler" description="Masque les scores dans l'appli et dans l'agenda." />
+        <USwitch
+          v-model="prefixSummary"
+          label="Préfixer les titres de l'agenda"
+          description="Dans l'abonnement « Tout en un seul flux », chaque titre commence par sa règle : « [PSG] Lens vs PSG »."
+        />
       </div>
 
       <RuleExplorer

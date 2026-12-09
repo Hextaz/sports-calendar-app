@@ -24,8 +24,11 @@ export function feedEvents(view: ViewRecord, firstRuleId?: string): Promise<Even
   });
 }
 
-/** Renders and sends a feed with the headers shared by the combined and per-rule feeds. */
-export function sendIcsFeed(event: H3Event, feed: { name: string; filename: string; color?: string; events: EventView[] }): string {
+/** Renders and sends a feed with the headers shared by the combined and per-rule feeds (only the combined one prefixes titles, #14). */
+export function sendIcsFeed(
+  event: H3Event,
+  feed: { name: string; filename: string; color?: string; events: EventView[]; summaryPrefix?: (e: EventView) => string | undefined },
+): string {
   const domain = appDomain();
   const body = generateIcs({
     name: feed.name,
@@ -33,7 +36,7 @@ export function sendIcsFeed(event: H3Event, feed: { name: string; filename: stri
     refreshIntervalMinutes: 60,
     prodId: `-//${domain}//sports-calendar//FR`,
     color: feed.color,
-    events: feed.events.map((e) => toIcsEvent(e, domain)),
+    events: feed.events.map((e) => toIcsEvent(e, domain, { summaryPrefix: feed.summaryPrefix?.(e) })),
   });
 
   setHeader(event, 'content-type', 'text/calendar; charset=utf-8');

@@ -66,3 +66,28 @@ export function resolveRuleFeed(viewName: string, config: Pick<CalendarViewConfi
   if (!rule) return { kind: 'removed', name: `${viewName} · règle supprimée` };
   return { kind: 'rule', ruleId, name: ruleFeedName(viewName, rule, names), color: ruleColor(rule, index) };
 }
+
+/** Longest rule prefix in the combined feed titles, in characters (« … » included). */
+export const SUMMARY_PREFIX_MAX = 20;
+
+/**
+ * Prefix of an event title in the combined feed (#14): the name of its FIRST matching rule
+ * (as the colour in the app, FLT-10), on one line and at most SUMMARY_PREFIX_MAX characters (ICS-11).
+ * Undefined when the view did not opt in (ICS-12) or no rule of the view matches (ICS-13).
+ * The per-rule feeds never use it: their subscription colour already tells the rule apart.
+ */
+export function combinedSummaryPrefix(
+  event: EventView,
+  config: Pick<CalendarViewConfig, 'rules' | 'prefixSummary'>,
+  names: RuleNames,
+): string | undefined {
+  if (!config.prefixSummary) return undefined;
+  const firstId = event.matchedRuleIds[0];
+  const rule = config.rules.find((r) => r.id === firstId);
+  if (!rule) return undefined;
+  const label = describeRule(rule, names).replace(/\s+/g, ' ').trim();
+  // a label of blanks only: no empty « [] » prefix
+  if (!label) return undefined;
+  const chars = [...label];
+  return chars.length > SUMMARY_PREFIX_MAX ? `${chars.slice(0, SUMMARY_PREFIX_MAX - 1).join('').trimEnd()}…` : label;
+}

@@ -85,6 +85,19 @@ describe('toIcsEvent', () => {
     expect(ics.url).toBe('https://www.youtube.com/@CODLeague/live');
     expect(ics.sequence).toBe(3);
   });
+
+  it('keeps the discipline prefix of eventSummary without a summary prefix', () => {
+    expect(toIcsEvent(match, 'cal.example.test').summary).toBe(eventSummary(match));
+  });
+
+  it('#14: a summary prefix replaces the discipline prefix, uid and sequence unchanged', () => {
+    const ics = toIcsEvent(match, 'cal.example.test', { summaryPrefix: 'M8' });
+    expect(ics.summary).toBe('[M8] TOR (1) vs PAR (3) · Call of Duty League');
+    expect(ics.uid).toBe(`${match.id}@cal.example.test`);
+    expect(ics.sequence).toBe(3);
+    const race: EventView = { ...match, kind: 'race', discipline: 'f1', title: 'Bahrain Grand Prix – Race', slots: [] };
+    expect(toIcsEvent(race, 'cal.example.test', { summaryPrefix: 'F1 2027' }).summary).toBe('[F1 2027] Bahrain Grand Prix – Race');
+  });
 });
 
 describe('filter schemas', () => {
@@ -101,6 +114,13 @@ describe('filter schemas', () => {
     expect(cfg.version).toBe(1);
     expect(cfg.antiSpoiler).toBe(false);
     expect(cfg.rules[0]?.includeTbd).toBe(true);
+  });
+
+  it('ICS-12: a stored config without prefixSummary stays valid and is not prefixed', () => {
+    const cfg = CalendarViewConfigSchema.parse({ rules: [{ id: 'a', disciplines: ['f1'] }] });
+    expect(cfg.prefixSummary).toBeUndefined();
+    expect(CalendarViewConfigSchema.parse({ prefixSummary: true, rules: cfg.rules }).prefixSummary).toBe(true);
+    expect(CalendarViewConfigSchema.safeParse({ prefixSummary: 'yes', rules: cfg.rules }).success).toBe(false);
   });
 
   it('rejects a rule without any selector', () => {
@@ -177,14 +197,16 @@ describe('ruleDisplays / matchedRuleDisplays', () => {
 });
 
 describe('filterOnlyConfig', () => {
-  it('drops display fields (colour, label) so they do not change the events query', () => {
+  it('drops display fields (colour, label, title prefix) so they do not change the events query', () => {
     const config = CalendarViewConfigSchema.parse({
       antiSpoiler: true,
+      prefixSummary: true,
       rules: [{ id: 'a', label: 'KC', color: '#123456', participants: ['pandascore:129570'] }],
     });
     const filtered = filterOnlyConfig(config);
     expect(filtered.rules[0]).not.toHaveProperty('color');
     expect(filtered.rules[0]).not.toHaveProperty('label');
+    expect(filtered).not.toHaveProperty('prefixSummary');
     expect(filtered).toMatchObject({ antiSpoiler: true, rules: [{ id: 'a', participants: ['pandascore:129570'] }] });
     expect(filterOnlyConfig({ ...config, rules: [{ ...config.rules[0]!, color: '#ABCDEF', label: 'X' }] })).toEqual(filtered);
     expect(CalendarViewConfigSchema.safeParse(filtered).success).toBe(true);
