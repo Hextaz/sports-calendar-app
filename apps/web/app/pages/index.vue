@@ -8,7 +8,7 @@ const { openNew, openEdit, openExplorer, editorOpen, explorerQuery } = usePanels
 
 /** « Ou démarre avec » (docs/design/03): ready-made rules, each with its palette colour. */
 const PRESETS: Array<{ label: string; kind: string; rules: FilterRule[] }> = [
-  { label: 'F1 sans essais libres', kind: 'Qualifs, sprints, courses', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', color: '#DC2626', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
+  { label: 'F1 sans essais libres', kind: 'Qualifs, sprints, courses', rules: [{ id: 'f1', label: 'F1 hors essais', color: '#DC2626', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
   { label: 'Ligue des champions', kind: 'Football', rules: [{ id: 'ucl', label: 'Ligue des champions', color: '#7C3AED', series: ['football-cl'], includeTbd: true }] },
   { label: 'Ligue 1', kind: 'Football', rules: [{ id: 'fl1', label: 'Ligue 1', color: '#2563EB', series: ['football-fl1'], includeTbd: true }] },
   { label: 'Top 14', kind: 'Rugby', rules: [{ id: 'top14', label: 'Top 14', color: '#059669', series: ['rugby-top14'], includeTbd: true }] },

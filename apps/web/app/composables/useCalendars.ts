@@ -148,7 +148,8 @@ export function useCalendars() {
   async function addToProgramme(view: { slug: string; name: string; color: string | null; config: CalendarViewConfig }): Promise<AddOutcome> {
     const programme = active.value;
     if (!programme) {
-      await save({ name: view.name, color: view.color, config: view.config });
+      // a new programme: nobody is subscribed to its feed yet, so its titles are prefixed (#14, ICS-12)
+      await save({ name: view.name, color: view.color, config: { ...view.config, prefixSummary: true } });
       return { added: view.config.rules.length, overflow: [], alreadyPresent: 0 };
     }
     const plan = planMerge(programme.config, [{ slug: view.slug, config: view.config }]);

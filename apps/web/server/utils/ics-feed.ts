@@ -1,6 +1,9 @@
 import { findEvents, getView, type ViewRecord } from '@sc/db';
-import { generateIcs, toIcsEvent, type EventView } from '@sc/shared';
+import { DISCIPLINES, feedIcsEvents, generateIcs, type EventView, type FeedTarget, type RuleNames } from '@sc/shared';
 import type { H3Event } from 'h3';
+
+/** Names used by the feed titles and rule names, shared by the combined and per-rule feeds. */
+export const FEED_RULE_NAMES: RuleNames = { disciplines: Object.fromEntries(DISCIPLINES.map((d) => [d.slug, d.name])) };
 
 /** View of a feed URL, 404 when unknown (ICS-06): never an empty calendar for a missing view. */
 export async function feedView(slug: string): Promise<ViewRecord> {
@@ -24,8 +27,14 @@ export function feedEvents(view: ViewRecord, firstRuleId?: string): Promise<Even
   });
 }
 
-/** Renders and sends a feed with the headers shared by the combined and per-rule feeds. */
-export function sendIcsFeed(event: H3Event, feed: { name: string; filename: string; color?: string; events: EventView[] }): string {
+/**
+ * Renders and sends a feed with the headers shared by the combined and per-rule feeds.
+ * `target` says which one it is: only the combined feed may prefix titles (#14, ICS-13).
+ */
+export function sendIcsFeed(
+  event: H3Event,
+  feed: { name: string; filename: string; color?: string; events: EventView[]; target: FeedTarget },
+): string {
   const domain = appDomain();
   const body = generateIcs({
     name: feed.name,
@@ -33,7 +42,7 @@ export function sendIcsFeed(event: H3Event, feed: { name: string; filename: stri
     refreshIntervalMinutes: 60,
     prodId: `-//${domain}//sports-calendar//FR`,
     color: feed.color,
-    events: feed.events.map((e) => toIcsEvent(e, domain)),
+    events: feedIcsEvents(feed.events, domain, feed.target, FEED_RULE_NAMES),
   });
 
   setHeader(event, 'content-type', 'text/calendar; charset=utf-8');

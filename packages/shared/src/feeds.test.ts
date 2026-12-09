@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterRule } from './contracts/filters.ts';
-import { overlapCount, parseRuleFeedFile, resolveRuleFeed, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
+import { combinedSummaryPrefix, feedIcsEvents, overlapCount, parseRuleFeedFile, resolveRuleFeed, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
 import { generateIcs } from './ics/generate.ts';
 import { toIcsEvent, type EventView } from './present.ts';
 
@@ -120,5 +120,73 @@ describe('resolveRuleFeed', () => {
 
   it('ICS-07: a rule missing from the programme is an empty feed named as removed, not an error', () => {
     expect(resolveRuleFeed('Mon programme', { rules }, 'deleted-rule', names)).toEqual({ kind: 'removed', name: 'Mon programme · règle supprimée' });
+  });
+});
+
+describe('combinedSummaryPrefix (#14)', () => {
+  const names = { disciplines: { football: 'Football' } };
+  const config = {
+    prefixSummary: true,
+    rules: [rule('psg', { label: 'PSG' }), rule('cl', { label: 'Ligue des champions' }), rule('foot')],
+  };
+
+  it('is the label of the first matching rule, else its generated name', () => {
+    expect(combinedSummaryPrefix(ev('a', ['psg']), config, names)).toBe('PSG');
+    expect(combinedSummaryPrefix(ev('b', ['foot']), config, names)).toBe('Football');
+  });
+
+  it('ICS-13: an event in two rules gets the prefix of the first one; none without a known rule', () => {
+    expect(combinedSummaryPrefix(ev('a', ['cl', 'psg']), config, names)).toBe('Ligue des champions');
+    expect(combinedSummaryPrefix(ev('a', []), config, names)).toBeUndefined();
+    expect(combinedSummaryPrefix(ev('a', ['deleted-rule']), config, names)).toBeUndefined();
+  });
+
+  it('a label of blanks only falls back to the generated name, as describeRule without a label', () => {
+    expect(combinedSummaryPrefix(ev('a', ['x']), { prefixSummary: true, rules: [rule('x', { label: ' \n ' })] }, names)).toBe('Football');
+  });
+
+  it('ICS-12: no prefix unless the view opted in', () => {
+    expect(combinedSummaryPrefix(ev('a', ['psg']), { rules: config.rules }, names)).toBeUndefined();
+    expect(combinedSummaryPrefix(ev('a', ['psg']), { ...config, prefixSummary: false }, names)).toBeUndefined();
+  });
+
+  it('ICS-11: a long or special label is collapsed, truncated to 20 characters and cannot inject a property', () => {
+    const tricky = { prefixSummary: true, rules: [rule('x', { label: 'Mes équipes;\r\nSUMMARY:pwned, et plus encore' })] };
+    const prefix = combinedSummaryPrefix(ev('a', ['x']), tricky, names);
+    expect(prefix).toBe('Mes équipes; SUMMAR…');
+    expect([...prefix!].length).toBe(20);
+    const body = generateIcs({ name: 'Mon programme', events: [toIcsEvent(ev('a', ['x']), 'example.test', { summaryPrefix: prefix })] });
+    const lines = body.split('\r\n');
+    expect(lines.filter((l) => l.startsWith('SUMMARY:'))).toEqual(['SUMMARY:[Mes équipes\\; SUMMAR…] PSG – Bayern']);
+    expect(combinedSummaryPrefix(ev('a', ['x']), { prefixSummary: true, rules: [rule('x', { label: 'Exactement vingt car' })] }, names)).toBe('Exactement vingt car');
+  });
+
+  it('ICS-11: truncation never splits a grapheme (flag, emoji sequence)', () => {
+    const flags = { prefixSummary: true, rules: [rule('x', { label: 'Équipe de France! 🇫🇷 et encore' })] };
+    expect(combinedSummaryPrefix(ev('a', ['x']), flags, names)).toBe('Équipe de France! 🇫🇷…');
+    const family = { prefixSummary: true, rules: [rule('x', { label: 'Mes équipes 👨‍👩‍👧‍👦 de foot' })] };
+    expect(combinedSummaryPrefix(ev('a', ['x']), family, names)).toBe('Mes équipes 👨‍👩‍👧‍👦 de fo…');
+  });
+});
+
+describe('feedIcsEvents (#14)', () => {
+  const names = { disciplines: { football: 'Football' } };
+  const config = { prefixSummary: true, rules: [rule('psg', { label: 'PSG' }), rule('cl', { label: 'Ligue des champions' })] };
+  const events = [ev('a', ['psg']), ev('b', ['cl', 'psg'])];
+
+  it('ICS-13: the combined feed prefixes each title with its first rule', () => {
+    expect(feedIcsEvents(events, 'example.test', { kind: 'combined', config }, names).map((e) => e.summary)).toEqual([
+      '[PSG] PSG – Bayern',
+      '[Ligue des champions] PSG – Bayern',
+    ]);
+  });
+
+  it('ICS-13: a rule feed is never prefixed, even when the programme opted in', () => {
+    expect(feedIcsEvents(events, 'example.test', { kind: 'rule' }, names).map((e) => e.summary)).toEqual(['[Foot] PSG – Bayern', '[Foot] PSG – Bayern']);
+  });
+
+  it('ICS-12: the combined feed of a programme that did not opt in keeps its titles', () => {
+    const legacy = feedIcsEvents(events, 'example.test', { kind: 'combined', config: { rules: config.rules } }, names);
+    expect(legacy).toEqual(events.map((e) => toIcsEvent(e, 'example.test')));
   });
 });

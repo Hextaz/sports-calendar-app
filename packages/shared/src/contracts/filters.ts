@@ -72,6 +72,11 @@ export const CalendarViewConfigSchema = z.object({
   version: z.literal(1).default(1),
   /** Hide scores in the app and in .ics feeds. */
   antiSpoiler: z.boolean().default(false),
+  /**
+   * Start the titles of the combined .ics feed with the first matching rule (« [PSG] … », #14).
+   * Optional, no default: views stored before #14 keep their titles (ICS-12); the editor turns it on for new views.
+   */
+  prefixSummary: z.boolean().optional(),
   rules: z.array(FilterRuleSchema).min(1).max(MAX_VIEW_RULES),
 });
 
