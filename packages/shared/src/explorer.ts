@@ -1,5 +1,7 @@
 import { getDiscipline, isDisciplineSlug, type DisciplineSlug } from './contracts/disciplines.ts';
-import { MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type FilterRule, type FilterRuleInput } from './contracts/filters.ts';
+import { MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type CalendarViewConfigInput, type FilterRule, type FilterRuleInput } from './contracts/filters.ts';
+import type { EventView } from './present.ts';
+import { EVENTS_API_LIMIT } from './calendar.ts';
 
 /**
  * Pure logic of the "add to my programme" explorer (#13): what to suggest,
@@ -369,10 +371,17 @@ export function checkSelectionLimits(existingRules: number, newRules: readonly F
 }
 
 /**
- * « PSG et Ligue des champions se recoupent… »: pairs of selected items whose
- * matches overlap. `teamSeries` maps a participant ref to the series it plays in.
+ * « PSG et Ligue des champions se recoupent… »: pairs of items whose matches overlap.
+ * `selection` are the items about to be added; `existing` the explorer items of the rules
+ * already in the programme (they come first, so they win the common matches). Two existing
+ * rules are never compared: that is not what the user is choosing now.
+ * `teamSeries` maps a participant ref to the series it plays in.
  */
-export function overlapWarnings(selection: readonly ExplorerSelection[], teamSeries: Readonly<Record<string, readonly string[]>>): string[] {
+export function overlapWarnings(
+  selection: readonly ExplorerSelection[],
+  teamSeries: Readonly<Record<string, readonly string[]>>,
+  existing: readonly ExplorerSelection[] = [],
+): string[] {
   const overlaps = (a: ExplorerSelection, b: ExplorerSelection): boolean => {
     if (a.type === 'participant' && b.type === 'series') return (a.series ?? teamSeries[a.ref] ?? []).includes(b.ref);
     if (b.type === 'discipline' && a.type !== 'discipline') {
@@ -381,15 +390,104 @@ export function overlapWarnings(selection: readonly ExplorerSelection[], teamSer
     }
     return false;
   };
+  const message = (a: ExplorerSelection, b: ExplorerSelection) =>
+    `${a.name} et ${b.name} se recoupent : les matchs communs iront dans la règle placée en premier.`;
   const out: string[] = [];
   for (let i = 0; i < selection.length; i++) {
+    const a = selection[i]!;
+    for (const b of existing) if (overlaps(a, b) || overlaps(b, a)) out.push(message(a, b));
     for (let j = i + 1; j < selection.length; j++) {
-      const a = selection[i]!;
       const b = selection[j]!;
-      if (overlaps(a, b) || overlaps(b, a)) {
-        out.push(`${a.name} et ${b.name} se recoupent : les matchs communs iront dans la règle placée en premier.`);
-      }
+      if (overlaps(a, b) || overlaps(b, a)) out.push(message(a, b));
     }
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Catalogue item: selection, labels, preview                         */
+/* ------------------------------------------------------------------ */
+
+/** A catalogue item just checked in the explorer: not refined yet. */
+export function selectionFromItem(item: CatalogItem): ExplorerSelection {
+  return { type: item.type, ref: item.ref, name: item.name, discipline: item.type === 'organization' ? null : item.discipline, includeTbd: true };
+}
+
+const KIND_LABELS: Record<CatalogItemType, string> = {
+  participant: 'Équipe',
+  series: 'Compétition',
+  organization: 'Club esport',
+  discipline: 'Sport',
+};
+
+/** « Équipe · Football », « Club esport · LoL · RL »: the sport is always shown (FLT-15). */
+export function itemKindLabel(item: Pick<CatalogItem, 'type' | 'discipline' | 'disciplines'>): string {
+  if (item.type === 'discipline') return KIND_LABELS.discipline;
+  if (item.type === 'organization') {
+    return [KIND_LABELS.organization, ...item.disciplines.map((d) => getDiscipline(d)?.shortName ?? d)].join(' · ');
+  }
+  const sport = item.discipline ? (getDiscipline(item.discipline)?.name ?? item.discipline) : null;
+  return sport ? `${KIND_LABELS[item.type]} · ${sport}` : KIND_LABELS[item.type];
+}
+
+/**
+ * Activity of an item (FLT-16): matches in the next 30 days, else the restart date,
+ * else nothing planned. `timeZone` defaults to the device's.
+ */
+export function availabilityLabel(item: Pick<CatalogItem, 'upcoming' | 'nextAt'>, timeZone?: string): string {
+  if (item.upcoming > 0) return `${item.upcoming} match${item.upcoming > 1 ? 's' : ''} / 30 j`;
+  if (item.nextAt) {
+    return `Reprise prévue le ${new Date(item.nextAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone })}`;
+  }
+  return 'Pas de match prévu';
+}
+
+/** Rule id of the preview query (never saved). */
+const PREVIEW_RULE_ID = 'preview';
+
+/**
+ * Config of /api/events?c= for the preview of one selection: its rule without colour or
+ * label (display only, FLT-14), scores hidden. Null for an invalid selection (FLT-20).
+ */
+export function previewConfig(sel: ExplorerSelection): CalendarViewConfigInput | null {
+  if (selectionError(sel)) return null;
+  const { color: _color, label: _label, ...rule } = ruleFromSelection(sel, PREVIEW_RULE_ID);
+  return { version: 1, antiSpoiler: true, rules: [rule] };
+}
+
+export const PREVIEW_WINDOW_DAYS = 30;
+const PREVIEW_NEXT = 3;
+
+/**
+ * « N matchs dans les 30 prochains jours » and the first ones: in progress or to come, never cancelled.
+ * `capped`: /api/events returned its maximum (EVENTS_API_LIMIT), so `count` is only a minimum.
+ */
+export function previewSummary(events: readonly EventView[], now: Date): { count: number; capped: boolean; next: EventView[] } {
+  const from = now.getTime();
+  const to = from + PREVIEW_WINDOW_DAYS * 86_400_000;
+  const kept = events
+    .filter((e) => {
+      if (e.status === 'cancelled') return false;
+      const t = Date.parse(e.startAt);
+      return t < to && (t >= from || e.status === 'live');
+    })
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  return { count: kept.length, capped: events.length >= EVENTS_API_LIMIT, next: kept.slice(0, PREVIEW_NEXT) };
+}
+
+/** Headline of the preview; « Au moins N » when the answer was cut at the API limit. */
+export function previewCountLabel({ count, capped }: { count: number; capped: boolean }): string {
+  const tail = `dans les ${PREVIEW_WINDOW_DAYS} prochains jours`;
+  if (!count) return `Aucun match ${tail}`;
+  const n = `${count} match${count > 1 ? 's' : ''} ${tail}`;
+  return capped ? `Au moins ${n}` : n;
+}
+
+/** Line of the preview: « mar. 8 · 21:00 », « dim. 13 · à conf. » (time unknown: its UTC date, like the list). */
+export function previewWhen(event: Pick<EventView, 'startAt' | 'timeTbd'>): string {
+  const start = new Date(event.startAt);
+  const timeZone = event.timeTbd ? 'UTC' : undefined;
+  const day = start.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', timeZone });
+  const time = event.timeTbd ? 'à conf.' : start.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return `${day} · ${time}`;
 }

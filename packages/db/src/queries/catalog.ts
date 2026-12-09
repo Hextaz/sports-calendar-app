@@ -379,7 +379,7 @@ export interface ParticipantSummary {
 
 export async function searchParticipants(
   db: Db,
-  opts: { q?: string; discipline?: string; series?: string; limit?: number; now?: Date },
+  opts: { q?: string; discipline?: string; series?: string; organization?: string; limit?: number; now?: Date },
 ): Promise<ParticipantSummary[]> {
   const q = opts.q?.trim();
   const limit = Math.min(opts.limit ?? 50, 200);
@@ -394,6 +394,7 @@ export async function searchParticipants(
     left join event_participants ep on ep.participant_id = p.id
     left join events e on e.id = ep.event_id and e.kind <> 'container'
     where ${opts.discipline ? sql`d.slug = ${opts.discipline}` : sql`true`}
+      and ${opts.organization ? sql`o.slug = ${opts.organization}` : sql`true`}
       and ${q ? sql`(p.name ilike ${`%${likeEscape(q)}%`} or p.short_name ilike ${`%${likeEscape(q)}%`})` : sql`true`}
       and ${opts.series ? sql`exists (select 1 from event_participants ep2 join events e2 on e2.id = ep2.event_id join series s2 on s2.id = e2.series_id where ep2.participant_id = p.id and s2.slug = ${opts.series})` : sql`true`}
     group by p.id, d.slug, o.slug

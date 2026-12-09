@@ -3,7 +3,14 @@ import { describeRule, nextRuleColor, withExplicitColors, type CalendarViewConfi
 import type { LocalCalendar } from '~/composables/useCalendars';
 
 const open = defineModel<boolean>('open', { default: false });
-const props = defineProps<{ calendar?: LocalCalendar | null; preset?: { name: string; rules: FilterRule[] } | null; addRule?: boolean; focusRule?: string | null }>();
+const props = defineProps<{
+  calendar?: LocalCalendar | null;
+  preset?: { name: string; rules: FilterRule[] } | null;
+  addRule?: boolean;
+  focusRule?: string | null;
+  /** Text typed on the first-launch screen: the explorer opens on its results. */
+  explorerQuery?: string;
+}>();
 const emit = defineEmits<{ saved: [calendar: LocalCalendar] }>();
 
 const { save, remove } = useCalendars();
@@ -14,7 +21,14 @@ const name = ref('');
 const color = ref<string | null>(null);
 const antiSpoiler = ref(false);
 const rules = ref<FilterRule[]>([]);
-const wizardOpen = ref(false);
+const explorerOpen = ref(false);
+/** Rule reopened in the explorer (« Modifier »); null: adding rules. */
+const editedRule = ref<FilterRule | null>(null);
+/** The first-launch search is for the first opening of the explorer only, not for a later « Ajouter ». */
+const explorerQueryUsed = ref(false);
+watch(explorerOpen, (isOpen) => {
+  if (!isOpen) explorerQueryUsed.value = true;
+});
 const saving = ref(false);
 /** Rule opened from the match detail (« Voir la règle »): highlighted and scrolled into view. */
 const highlighted = ref<string | null>(null);
@@ -30,7 +44,9 @@ watch(
     antiSpoiler.value = c?.config.antiSpoiler ?? false;
     // positional colours become explicit, so that reordering the rules keeps each one's colour
     rules.value = withExplicitColors(structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? [])));
-    wizardOpen.value = props.addRule ?? false;
+    editedRule.value = null;
+    explorerQueryUsed.value = false;
+    explorerOpen.value = props.addRule ?? false;
     // a rule removed since the planning was loaded: nothing to highlight
     highlighted.value = rules.value.some((r) => r.id === props.focusRule) ? (props.focusRule ?? null) : null;
     if (highlighted.value) void scrollToRule(highlighted.value);
@@ -48,8 +64,21 @@ async function scrollToRule(id: string) {
   }
 }
 
-function addRule(rule: FilterRule) {
-  rules.value = [...rules.value, { ...rule, color: rule.color ?? nextRuleColor(rules.value) }];
+function openExplorer(rule: FilterRule | null = null) {
+  editedRule.value = rule;
+  explorerOpen.value = true;
+}
+
+/** Rules of the explorer, each with its colour (given in palette order when missing). */
+function addRules(added: FilterRule[]) {
+  let next = rules.value;
+  for (const rule of added) next = [...next, { ...rule, color: rule.color ?? nextRuleColor(next) }];
+  rules.value = next;
+}
+
+/** Same id, so the rule's .ics link does not change; same place in the list (colour priority). */
+function updateRule(rule: FilterRule) {
+  rules.value = rules.value.map((r) => (r.id === rule.id ? { ...rule, color: rule.color ?? r.color } : r));
 }
 
 function setColor(index: number, color: string) {
@@ -107,7 +136,7 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
         <div>
           <div class="mb-2 flex items-center justify-between">
             <span class="text-sm font-medium">Ce que je suis</span>
-            <UButton size="sm" icon="i-lucide-plus" label="Ajouter" @click="wizardOpen = true" />
+            <UButton size="sm" icon="i-lucide-plus" label="Ajouter" @click="openExplorer()" />
           </div>
           <div v-if="!rules.length" class="rounded-lg border border-dashed border-default p-4 text-center text-sm text-muted">
             Ajoute une organisation, une compétition, une équipe ou une discipline.
@@ -167,6 +196,7 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
                   <span v-if="!r.includeTbd"> · sans matchs « TBD »</span>
                 </div>
               </div>
+              <UButton icon="i-lucide-pencil" size="xs" color="neutral" variant="ghost" :aria-label="`Modifier « ${describeRule(r, names)} »`" @click="openExplorer(r)" />
               <UButton icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" aria-label="Monter" :disabled="i === 0" @click="move(i, -1)" />
               <UButton icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" aria-label="Descendre" :disabled="i === rules.length - 1" @click="move(i, 1)" />
               <UButton icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost" aria-label="Retirer" @click="rules = rules.filter((x) => x.id !== r.id)" />
@@ -177,7 +207,15 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
         <USwitch v-model="antiSpoiler" label="Mode anti-spoiler" description="Masque les scores dans l'appli et dans l'agenda." />
       </div>
 
-      <RuleWizard v-model:open="wizardOpen" @add="addRule" />
+      <RuleExplorer
+        v-model:open="explorerOpen"
+        :rules="rules"
+        :edit-rule="editedRule"
+        :initial-query="editedRule || explorerQueryUsed ? undefined : explorerQuery"
+        @add="addRules"
+        @update="updateRule"
+        @remove="(id: string) => (rules = rules.filter((x) => x.id !== id))"
+      />
     </template>
 
     <template #footer>
