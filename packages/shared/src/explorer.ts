@@ -1,6 +1,7 @@
 import { getDiscipline, isDisciplineSlug, type DisciplineSlug } from './contracts/disciplines.ts';
 import { MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type CalendarViewConfigInput, type FilterRule, type FilterRuleInput } from './contracts/filters.ts';
 import type { EventView } from './present.ts';
+import { EVENTS_API_LIMIT } from './calendar.ts';
 
 /**
  * Pure logic of the "add to my programme" explorer (#13): what to suggest,
@@ -457,8 +458,11 @@ export function previewConfig(sel: ExplorerSelection): CalendarViewConfigInput |
 export const PREVIEW_WINDOW_DAYS = 30;
 const PREVIEW_NEXT = 3;
 
-/** « N matchs dans les 30 prochains jours » and the first ones: in progress or to come, never cancelled. */
-export function previewSummary(events: readonly EventView[], now: Date): { count: number; next: EventView[] } {
+/**
+ * « N matchs dans les 30 prochains jours » and the first ones: in progress or to come, never cancelled.
+ * `capped`: /api/events returned its maximum (EVENTS_API_LIMIT), so `count` is only a minimum.
+ */
+export function previewSummary(events: readonly EventView[], now: Date): { count: number; capped: boolean; next: EventView[] } {
   const from = now.getTime();
   const to = from + PREVIEW_WINDOW_DAYS * 86_400_000;
   const kept = events
@@ -468,7 +472,15 @@ export function previewSummary(events: readonly EventView[], now: Date): { count
       return t < to && (t >= from || e.status === 'live');
     })
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
-  return { count: kept.length, next: kept.slice(0, PREVIEW_NEXT) };
+  return { count: kept.length, capped: events.length >= EVENTS_API_LIMIT, next: kept.slice(0, PREVIEW_NEXT) };
+}
+
+/** Headline of the preview; « Au moins N » when the answer was cut at the API limit. */
+export function previewCountLabel({ count, capped }: { count: number; capped: boolean }): string {
+  const tail = `dans les ${PREVIEW_WINDOW_DAYS} prochains jours`;
+  if (!count) return `Aucun match ${tail}`;
+  const n = `${count} match${count > 1 ? 's' : ''} ${tail}`;
+  return capped ? `Au moins ${n}` : n;
 }
 
 /** Line of the preview: « mar. 8 · 21:00 », « dim. 13 · à conf. » (time unknown: its UTC date, like the list). */

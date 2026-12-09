@@ -85,3 +85,22 @@ body {
   letter-spacing: 0.04em;
   color: var(--color-slate-600);
 }
+
+/* Callouts of docs/design/README.md (avertissement, information, danger). */
+@utility callout-warning {
+  border: 1px solid #FDE68A;
+  background-color: #FFFBEB;
+  color: #78350F;
+}
+@utility callout-info {
+  border: 1px solid #BFDBFE;
+  background-color: #EFF6FF;
+  color: #1E3A8A;
+}
+@utility callout-danger {
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+@utility text-danger {
+  color: #B91C1C;
+}

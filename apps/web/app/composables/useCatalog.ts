@@ -1,10 +1,12 @@
 import {
   CalendarViewConfigSchema,
   isSearchable,
+  latestGuard,
   MAX_SEARCH_LENGTH,
   PREVIEW_WINDOW_DAYS,
   previewConfig,
   previewSummary,
+  shareInFlight,
   type CatalogBrowse,
   type CatalogItem,
   type CatalogSection,
@@ -77,11 +79,11 @@ export function useCatalogSearch(query: Ref<string>) {
   const debounced = useDebounced(query, 250);
   const results = ref<CatalogItem[]>([]);
   const status = ref<LoadStatus>('idle');
-  let latest = 0;
+  const begin = latestGuard();
   watch(
     debounced,
     async (q) => {
-      const id = ++latest;
+      const current = begin();
       if (!isSearchable(q)) {
         results.value = [];
         status.value = 'idle';
@@ -90,11 +92,11 @@ export function useCatalogSearch(query: Ref<string>) {
       status.value = 'pending';
       try {
         const found = await $fetch<CatalogItem[]>('/api/catalog/search', { query: { q: q.trim().slice(0, MAX_SEARCH_LENGTH) } });
-        if (id !== latest) return;
+        if (!current()) return;
         results.value = found;
         status.value = 'success';
       } catch {
-        if (id !== latest) return;
+        if (!current()) return;
         results.value = [];
         status.value = 'error';
       }
@@ -125,25 +127,21 @@ export function useCatalogBrowse(section: Ref<CatalogSection>, active: Ref<boole
   return res;
 }
 
-/** Team-series requests in flight (client only), so that two panels never ask twice. */
-const teamSeriesPending = new Set<string>();
+/**
+ * Team-series requests (client only): a second caller while one is in flight (the « Équipe » panel
+ * mounting right after the prefetch of a checked team) waits for the same answer or failure.
+ */
+const fetchTeamSeries = shareInFlight((ref: string) => $fetch<TeamSeriesItem[]>('/api/catalog/team-series', { query: { ref } }));
 
 /** Competitions of the teams met in the explorer, by participant ref (« Équipe » panel, overlap warnings). */
 export function useTeamSeries() {
   const cache = useState<Record<string, TeamSeriesItem[]>>('teamSeries', () => ({}));
-  const pending = teamSeriesPending;
   async function load(ref: string): Promise<TeamSeriesItem[]> {
     const known = cache.value[ref];
     if (known) return known;
-    if (pending.has(ref)) return [];
-    pending.add(ref);
-    try {
-      const list = await $fetch<TeamSeriesItem[]>('/api/catalog/team-series', { query: { ref } });
-      cache.value = { ...cache.value, [ref]: list };
-      return list;
-    } finally {
-      pending.delete(ref);
-    }
+    const list = await fetchTeamSeries(ref);
+    cache.value = { ...cache.value, [ref]: list };
+    return list;
   }
   return { teamSeries: cache, load };
 }
@@ -161,11 +159,11 @@ export function useRulePreview(selection: () => ExplorerSelection | null) {
   const c = useDebounced(encoded, 250);
   const events = ref<EventView[]>([]);
   const status = ref<LoadStatus>('idle');
-  let latest = 0;
+  const begin = latestGuard();
   watch(
     c,
     async (value) => {
-      const id = ++latest;
+      const current = begin();
       if (!value) {
         events.value = [];
         status.value = 'idle';
@@ -178,11 +176,11 @@ export function useRulePreview(selection: () => ExplorerSelection | null) {
         const found = await $fetch<EventView[]>('/api/events', {
           query: { c: value, from: new Date(now - 6 * 3_600_000).toISOString(), to: new Date(now + PREVIEW_WINDOW_DAYS * 86_400_000).toISOString() },
         });
-        if (id !== latest) return;
+        if (!current()) return;
         events.value = found;
         status.value = 'success';
       } catch {
-        if (id !== latest) return;
+        if (!current()) return;
         events.value = [];
         status.value = 'error';
       }

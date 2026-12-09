@@ -10,6 +10,7 @@ import {
   overlapWarnings,
   POPULAR,
   previewConfig,
+  previewCountLabel,
   previewSummary,
   previewWhen,
   ruleFromSelection,
@@ -22,6 +23,7 @@ import {
   type ExplorerSelection,
 } from './explorer.ts';
 import type { EventView } from './present.ts';
+import { EVENTS_API_LIMIT } from './calendar.ts';
 import { DISCIPLINES, getDiscipline } from './contracts/disciplines.ts';
 import { FilterRuleSchema, MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type FilterRuleInput } from './contracts/filters.ts';
 
@@ -319,6 +321,20 @@ describe('preview of a selection', () => {
   it('a match in progress still counts', () => {
     const now = new Date('2026-12-08T12:00:00Z');
     expect(previewSummary([ev('live', '2026-12-08T11:00:00Z', 'live')], now).count).toBe(1);
+  });
+
+  it('says when /api/events hit its limit: the count is a minimum, not the total', () => {
+    const now = new Date('2026-12-08T12:00:00Z');
+    const many = Array.from({ length: EVENTS_API_LIMIT }, (_, i) => ev(`m${i}`, new Date(now.getTime() + (i + 1) * 60_000).toISOString()));
+    expect(previewSummary(many, now)).toMatchObject({ count: EVENTS_API_LIMIT, capped: true });
+    expect(previewSummary(many.slice(1), now)).toMatchObject({ count: EVENTS_API_LIMIT - 1, capped: false });
+  });
+
+  it('previewCountLabel: none, one, several, and « au moins » when capped', () => {
+    expect(previewCountLabel({ count: 0, capped: false })).toBe('Aucun match dans les 30 prochains jours');
+    expect(previewCountLabel({ count: 1, capped: false })).toBe('1 match dans les 30 prochains jours');
+    expect(previewCountLabel({ count: 12, capped: false })).toBe('12 matchs dans les 30 prochains jours');
+    expect(previewCountLabel({ count: 1490, capped: true })).toBe('Au moins 1490 matchs dans les 30 prochains jours');
   });
 });
 

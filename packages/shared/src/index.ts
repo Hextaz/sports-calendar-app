@@ -9,3 +9,4 @@ export * from './feeds.ts';
 export * from './programme.ts';
 export * from './calendar.ts';
 export * from './explorer.ts';
+export * from './async.ts';

@@ -269,6 +269,15 @@ watch(
   { immediate: true },
 );
 
+// opened from the first-launch search: the letters typed there until this field takes the focus
+// still arrive (as long as nothing was typed here)
+watch(
+  () => props.initialQuery,
+  (q, before) => {
+    if (open.value && !props.editRule && q && query.value === (before ?? '')) query.value = q;
+  },
+);
+
 const browsing = computed(() => !props.editRule || changing.value);
 const title = computed(() => (browsing.value ? (props.editRule ? 'Changer ce que suit la règle' : 'Ajouter à mon programme') : 'Modifier la règle'));
 
@@ -348,7 +357,7 @@ function back() {
                 Coche une équipe, un club, une compétition ou un sport. Tu pourras l'affiner ici avant de l'ajouter.
               </p>
 
-              <p v-for="w in warnings" :key="w" class="mt-3 rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3 text-meta text-[#78350F]">{{ w }}</p>
+              <p v-for="w in warnings" :key="w" class="callout-warning mt-3 rounded-card p-3 text-meta">{{ w }}</p>
 
               <template v-if="selection.length">
                 <h3 class="section-title mt-5 mb-2">Ta sélection · {{ selection.length }}</h3>
@@ -372,7 +381,7 @@ function back() {
               </template>
             </div>
             <footer class="border-t border-default bg-default p-4">
-              <p v-if="blocking && selection.length" class="mb-2 text-meta text-[#B91C1C]" role="status">{{ blocking }}</p>
+              <p v-if="blocking && selection.length" class="mb-2 text-meta text-danger" role="status">{{ blocking }}</p>
               <div class="flex gap-2">
                 <UButton color="neutral" variant="outline" label="Annuler" @click="open = false" />
                 <UButton class="flex-1 justify-center" :disabled="!!blocking" :label="addLabel" @click="add" />
@@ -393,7 +402,7 @@ function back() {
           <div class="rounded-card border border-default bg-default p-4">
             <ExplorerRefine :key="keyOf(draft)" v-model="draft" />
           </div>
-          <p v-for="w in warningsFor([draft])" :key="w" class="mt-3 rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3 text-meta text-[#78350F]">{{ w }}</p>
+          <p v-for="w in warningsFor([draft])" :key="w" class="callout-warning mt-3 rounded-card p-3 text-meta">{{ w }}</p>
         </div>
         <footer class="flex flex-col gap-2 border-t border-default bg-default p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <UButton size="xl" block :disabled="!!selectionError(draft)" :label="draftSelected ? 'Mettre à jour ma sélection' : 'Ajouter à ma sélection'" @click="confirmDraft" />
@@ -453,7 +462,7 @@ function back() {
               <span class="size-2 rounded-full" :style="{ background: s.color }" aria-hidden="true" />{{ s.name }}
             </button>
           </div>
-          <p v-if="blocking && selection.length" class="mb-2 text-meta text-[#B91C1C]" role="status">{{ blocking }}</p>
+          <p v-if="blocking && selection.length" class="mb-2 text-meta text-danger" role="status">{{ blocking }}</p>
           <UButton size="xl" block :disabled="!!blocking" :label="addLabel" @click="add" />
         </footer>
       </div>
@@ -487,8 +496,8 @@ function back() {
               Tu peux la garder telle quelle, ou la remplacer avec « Changer ».
             </p>
             <ExplorerRefine v-else-if="editing" :key="keyOf(editing)" v-model="editing" edit-mode />
-            <p v-for="w in editWarnings" :key="w" class="mt-3 rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3 text-meta text-[#78350F]">{{ w }}</p>
-            <p class="mt-4 flex items-start gap-2 rounded-card border border-[#BFDBFE] bg-[#EFF6FF] p-3 text-meta text-[#1E3A8A]">
+            <p v-for="w in editWarnings" :key="w" class="callout-warning mt-3 rounded-card p-3 text-meta">{{ w }}</p>
+            <p class="callout-info mt-4 flex items-start gap-2 rounded-card p-3 text-meta">
               <UIcon name="i-lucide-link" class="mt-0.5 size-4 shrink-0" />
               Le lien .ics de cette règle ne change pas : les agendas abonnés suivront tes modifications à leur prochaine synchro.
             </p>

@@ -4,7 +4,7 @@ import { isSearchable, type FilterRule } from '@sc/shared';
 const { active, ready } = useCalendars();
 const { loggedIn, providers } = useAccount();
 
-const { openNew, openEdit, openExplorer } = usePanels();
+const { openNew, openEdit, openExplorer, editorOpen, explorerQuery } = usePanels();
 
 /** « Ou démarre avec » (docs/design/03): ready-made rules, each with its palette colour. */
 const PRESETS: Array<{ label: string; kind: string; rules: FilterRule[] }> = [
@@ -16,15 +16,31 @@ const PRESETS: Array<{ label: string; kind: string; rules: FilterRule[] }> = [
   { label: 'Karmine Corp', kind: 'Club esport', rules: [{ id: 'kc', label: 'Karmine Corp', color: '#D97706', organizations: ['karmine-corp'], includeTbd: true }] },
 ];
 
-/** Typing here opens the explorer on its results (from 2 characters), the typing goes on there. */
+/**
+ * Typing here opens the explorer on its results (from 2 characters), the typing goes on there.
+ * Until the explorer's field takes the focus, the letters still typed here follow it (`handedOff`);
+ * the field is emptied once it loses the focus.
+ */
 const search = ref('');
 const typed = useDebounced(search, 300);
+const handedOff = ref(false);
 function searchCatalog(q: string) {
-  if (!isSearchable(q)) return;
+  if (handedOff.value || !isSearchable(q)) return;
+  handedOff.value = true;
   openExplorer(q);
-  search.value = '';
 }
 watch(typed, searchCatalog);
+watch(search, (q) => {
+  if (handedOff.value && editorOpen.value) explorerQuery.value = q;
+});
+function endHandOff() {
+  if (!handedOff.value) return;
+  handedOff.value = false;
+  search.value = '';
+}
+watch(editorOpen, (isOpen) => {
+  if (!isOpen) endHandOff();
+});
 
 function startFrom(p: (typeof PRESETS)[number]) {
   openNew({ name: p.label, rules: p.rules });
@@ -49,6 +65,7 @@ function startFrom(p: (typeof PRESETS)[number]) {
           :maxlength="80"
           class="w-full"
           @keydown.enter.prevent="searchCatalog(search)"
+          @blur="endHandOff"
         />
         <div>
           <p class="mb-2 text-meta font-semibold text-toned">Ou démarre avec</p>

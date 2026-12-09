@@ -24,6 +24,11 @@ const rules = ref<FilterRule[]>([]);
 const explorerOpen = ref(false);
 /** Rule reopened in the explorer (« Modifier »); null: adding rules. */
 const editedRule = ref<FilterRule | null>(null);
+/** The first-launch search is for the first opening of the explorer only, not for a later « Ajouter ». */
+const explorerQueryUsed = ref(false);
+watch(explorerOpen, (isOpen) => {
+  if (!isOpen) explorerQueryUsed.value = true;
+});
 const saving = ref(false);
 /** Rule opened from the match detail (« Voir la règle »): highlighted and scrolled into view. */
 const highlighted = ref<string | null>(null);
@@ -40,6 +45,7 @@ watch(
     // positional colours become explicit, so that reordering the rules keeps each one's colour
     rules.value = withExplicitColors(structuredClone(toRaw(c?.config.rules ?? props.preset?.rules ?? [])));
     editedRule.value = null;
+    explorerQueryUsed.value = false;
     explorerOpen.value = props.addRule ?? false;
     // a rule removed since the planning was loaded: nothing to highlight
     highlighted.value = rules.value.some((r) => r.id === props.focusRule) ? (props.focusRule ?? null) : null;
@@ -205,7 +211,7 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
         v-model:open="explorerOpen"
         :rules="rules"
         :edit-rule="editedRule"
-        :initial-query="editedRule ? undefined : explorerQuery"
+        :initial-query="editedRule || explorerQueryUsed ? undefined : explorerQuery"
         @add="addRules"
         @update="updateRule"
         @remove="(id: string) => (rules = rules.filter((x) => x.id !== id))"

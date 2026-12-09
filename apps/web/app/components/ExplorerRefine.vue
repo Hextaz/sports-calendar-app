@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getDiscipline, isDisciplineSlug, previewWhen, selectionError, shortTitle, type DisciplineSlug, type ExplorerSelection } from '@sc/shared';
+import { getDiscipline, isDisciplineSlug, previewCountLabel, previewWhen, selectionError, shortTitle, type DisciplineSlug, type ExplorerSelection } from '@sc/shared';
 import type { ParticipantItem } from '~/composables/useCatalog';
 
 /**
@@ -71,7 +71,7 @@ const { data: clubTeams } = useFetch<ParticipantItem[]>('/api/catalog/participan
 });
 const shownClubTeams = computed(() => {
   const games = sel.value.disciplines;
-  return clubTeams.value.filter((t) => !games || games.includes(t.discipline as DisciplineSlug) || sel.value.participants?.includes(t.ref));
+  return clubTeams.value.filter((t) => !games || (isDisciplineSlug(t.discipline) && games.includes(t.discipline)) || sel.value.participants?.includes(t.ref));
 });
 function toggleClubTeam(ref: string) {
   const current = sel.value.participants ?? [];
@@ -184,7 +184,7 @@ const { summary, loading, status } = useRulePreview(() => sel.value);
       @update:model-value="(v: boolean | 'indeterminate') => patch({ includeTbd: v === true })"
     />
 
-    <p v-if="error" role="alert" class="rounded-control border border-[#FECACA] px-3 py-2 text-meta text-[#B91C1C]">{{ error }}</p>
+    <p v-if="error" role="alert" class="callout-danger rounded-control px-3 py-2 text-meta">{{ error }}</p>
 
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
       <UFormField v-if="editMode" label="Nom dans la légende" class="flex-1">
@@ -233,7 +233,7 @@ const { summary, loading, status } = useRulePreview(() => sel.value);
       <template v-else>
         <p class="text-sm font-semibold text-toned">
           <template v-if="editMode">Avec ces réglages : </template>
-          {{ summary.count ? `${summary.count} match${summary.count > 1 ? 's' : ''} dans les 30 prochains jours` : 'Aucun match dans les 30 prochains jours' }}
+          {{ previewCountLabel(summary) }}
         </p>
         <ul v-if="summary.next.length" class="mt-2 flex flex-col gap-1.5">
           <li v-for="e in summary.next" :key="e.id" class="grid grid-cols-[7.5rem_1fr] gap-2 text-meta">
