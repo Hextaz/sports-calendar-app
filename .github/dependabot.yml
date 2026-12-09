@@ -9,7 +9,8 @@ updates:
       npm-minor-patch:
         update-types: ["minor", "patch"]
     ignore:
-      # Garder @types/node aligné sur le runtime Docker (Node 22).
+      # Garder @types/node sur la version minimale supportée (engines: Node >=22),
+      # même si le runtime Docker/CI est plus récent (Node 26 LTS).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
