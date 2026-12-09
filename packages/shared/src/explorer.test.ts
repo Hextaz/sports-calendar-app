@@ -1,19 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  availabilityLabel,
   checkSelectionLimits,
+  itemKindLabel,
   foldSearch,
   isSearchable,
   keptTags,
   MAJOR_TIER_TAGS,
   overlapWarnings,
   POPULAR,
+  previewConfig,
+  previewSummary,
+  previewWhen,
   ruleFromSelection,
   searchRank,
   selectionError,
+  selectionFromItem,
   selectionFromRule,
   tagFilter,
+  type CatalogItem,
   type ExplorerSelection,
 } from './explorer.ts';
+import type { EventView } from './present.ts';
 import { DISCIPLINES, getDiscipline } from './contracts/disciplines.ts';
 import { FilterRuleSchema, MAX_RULE_PARTICIPANTS, MAX_VIEW_RULES, type FilterRuleInput } from './contracts/filters.ts';
 
@@ -217,5 +225,119 @@ describe('overlapWarnings', () => {
 
   it('no warning for unrelated items', () => {
     expect(overlapWarnings([psg, f1, kc], { 'football-data:524': ['football-fl1'] })).toEqual([]);
+  });
+
+  it('also warns against the rules already in the programme, never between two existing rules', () => {
+    const existing = [ucl, { ...ucl, ref: 'football-fl1', name: 'Ligue 1' }, { ...psg, ref: 'football-data:1', name: 'Autre' }];
+    const w = overlapWarnings([psg], { 'football-data:524': ['football-cl'], 'football-data:1': ['football-fl1'] }, existing);
+    expect(w).toEqual([`Paris Saint-Germain FC et UEFA Champions League se recoupent : les matchs communs iront dans la règle placée en premier.`]);
+  });
+});
+
+const item = (over: Partial<CatalogItem>): CatalogItem => ({
+  type: 'series',
+  ref: 'football-cl',
+  name: 'UEFA Champions League',
+  discipline: 'football',
+  disciplines: ['football'],
+  meta: null,
+  logoUrl: null,
+  countryCode: null,
+  upcoming: 0,
+  nextAt: null,
+  ...over,
+});
+
+describe('selectionFromItem', () => {
+  it('starts every type unrefined, with « adversaire à confirmer » included', () => {
+    expect(selectionFromItem(item({}))).toEqual(ucl);
+    expect(selectionFromItem(item({ type: 'participant', ref: 'football-data:524', name: 'Paris Saint-Germain FC' }))).toEqual(psg);
+    expect(selectionFromItem(item({ type: 'organization', ref: 'karmine-corp', name: 'Karmine Corp', discipline: null, disciplines: ['lol', 'rl'] }))).toEqual(kc);
+    expect(selectionFromItem(item({ type: 'discipline', ref: 'f1', name: 'Formule 1', discipline: 'f1' }))).toEqual(f1);
+  });
+
+  it('FLT-16: an off-season item is selectable and gives a valid rule', () => {
+    const sel = selectionFromItem(item({ upcoming: 0, nextAt: null }));
+    expect(selectionError(sel)).toBeNull();
+    expect(FilterRuleSchema.safeParse(ruleFromSelection(sel, 'a')).success).toBe(true);
+  });
+
+  it('a rule edited in the explorer keeps its id (its .ics link does not change) and its colour', () => {
+    const rule = FilterRuleSchema.parse({ id: 'kept-id', label: 'PSG', color: '#2563EB', participants: ['football-data:524'] });
+    const sel = selectionFromRule(rule, 'football')!;
+    const edited = ruleFromSelection({ ...sel, series: ['football-fl1'] }, rule.id);
+    expect(edited).toMatchObject({ id: 'kept-id', color: '#2563EB', series: ['football-fl1'] });
+  });
+});
+
+describe('labels of a catalogue item', () => {
+  it('FLT-15: the kind always names the sport, or the games of a club', () => {
+    expect(itemKindLabel(item({ type: 'participant', discipline: 'football' }))).toBe('Équipe · Football');
+    expect(itemKindLabel(item({ type: 'series', discipline: 'rugby' }))).toBe('Compétition · Rugby à XV');
+    expect(itemKindLabel(item({ type: 'organization', discipline: null, disciplines: ['lol', 'rl'] }))).toBe('Club esport · LoL · RL');
+    expect(itemKindLabel(item({ type: 'organization', discipline: null, disciplines: [] }))).toBe('Club esport');
+    expect(itemKindLabel(item({ type: 'discipline', discipline: 'f1' }))).toBe('Sport');
+  });
+
+  it('FLT-16: upcoming matches, else the restart date (Paris time), else nothing planned', () => {
+    expect(availabilityLabel(item({ upcoming: 1 }))).toBe('1 match / 30 j');
+    expect(availabilityLabel(item({ upcoming: 190 }))).toBe('190 matchs / 30 j');
+    expect(availabilityLabel(item({ upcoming: 0, nextAt: '2027-01-20T19:00:00Z' }), 'Europe/Paris')).toBe('Reprise prévue le 20 janv.');
+    expect(availabilityLabel(item({ upcoming: 0, nextAt: '2027-01-20T23:30:00Z' }), 'Europe/Paris')).toBe('Reprise prévue le 21 janv.');
+    expect(availabilityLabel(item({ upcoming: 0, nextAt: null }))).toBe('Pas de match prévu');
+  });
+});
+
+describe('preview of a selection', () => {
+  it('asks for the matches of the rule only: no colour or label in the query', () => {
+    const cfg = previewConfig({ ...psg, color: '#2563EB', label: 'PSG', series: ['football-fl1'] });
+    expect(cfg).toEqual({ version: 1, antiSpoiler: true, rules: [{ id: 'preview', participants: ['football-data:524'], series: ['football-fl1'], includeTbd: true }] });
+  });
+
+  it('FLT-20: an invalid selection has no preview', () => {
+    expect(previewConfig({ ...f1, keptTags: [] })).toBeNull();
+  });
+
+  const ev = (id: string, startAt: string, status: EventView['status'] = 'scheduled') => ({ id, startAt, status }) as EventView;
+
+  it('counts the next 30 days without cancelled or past matches, and keeps the first ones', () => {
+    const now = new Date('2026-12-08T12:00:00Z');
+    const events = [
+      ev('past', '2026-12-08T09:00:00Z'),
+      ev('c', '2026-12-12T17:00:00Z'),
+      ev('x', '2026-12-10T20:00:00Z', 'cancelled'),
+      ev('a', '2026-12-08T20:00:00Z'),
+      ev('b', '2026-12-09T20:00:00Z'),
+      ev('d', '2026-12-20T17:00:00Z'),
+      ev('far', '2027-01-20T17:00:00Z'),
+    ];
+    const res = previewSummary(events, now);
+    expect(res.count).toBe(4);
+    expect(res.next.map((e) => e.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a match in progress still counts', () => {
+    const now = new Date('2026-12-08T12:00:00Z');
+    expect(previewSummary([ev('live', '2026-12-08T11:00:00Z', 'live')], now).count).toBe(1);
+  });
+});
+
+describe('previewWhen', () => {
+  let tz: string | undefined;
+  beforeAll(() => {
+    tz = process.env.TZ;
+    process.env.TZ = 'Europe/Paris';
+  });
+  afterAll(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+
+  it('short day and local time', () => {
+    expect(previewWhen({ startAt: '2026-12-08T20:00:00Z', timeTbd: false })).toBe('mar. 8 · 21:00');
+  });
+
+  it('time to be confirmed: shown on its UTC date (PRE-04)', () => {
+    expect(previewWhen({ startAt: '2026-12-13T00:00:00Z', timeTbd: true })).toBe('dim. 13 · à conf.');
   });
 });

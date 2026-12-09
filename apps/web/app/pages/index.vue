@@ -1,19 +1,30 @@
 <script setup lang="ts">
-import type { FilterRule } from '@sc/shared';
+import { isSearchable, type FilterRule } from '@sc/shared';
 
 const { active, ready } = useCalendars();
 const { loggedIn, providers } = useAccount();
 
-const { openNew, openEdit } = usePanels();
+const { openNew, openEdit, openExplorer } = usePanels();
 
-const PRESETS: Array<{ label: string; icon: string; rules: FilterRule[] }> = [
-  { label: 'F1 sans essais libres', icon: 'i-lucide-flag', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
-  { label: 'Ligue des champions', icon: 'i-lucide-trophy', rules: [{ id: 'ucl', label: 'UEFA Champions League', series: ['football-cl'], includeTbd: true }] },
-  { label: 'Ligue 1', icon: 'i-lucide-goal', rules: [{ id: 'fl1', label: 'Ligue 1', series: ['football-fl1'], includeTbd: true }] },
-  { label: 'Top 14', icon: 'i-lucide-shield', rules: [{ id: 'top14', label: 'Top 14', series: ['rugby-top14'], includeTbd: true }] },
-  { label: 'Gentle Mates', icon: 'i-lucide-gamepad-2', rules: [{ id: 'm8', label: 'Gentle Mates', organizations: ['gentle-mates'], includeTbd: true }] },
-  { label: 'Karmine Corp', icon: 'i-lucide-gamepad-2', rules: [{ id: 'kc', label: 'Karmine Corp', organizations: ['karmine-corp'], includeTbd: true }] },
+/** « Ou démarre avec » (docs/design/03): ready-made rules, each with its palette colour. */
+const PRESETS: Array<{ label: string; kind: string; rules: FilterRule[] }> = [
+  { label: 'F1 sans essais libres', kind: 'Qualifs, sprints, courses', rules: [{ id: 'f1', label: 'F1 (qualifs, sprints, courses)', color: '#DC2626', disciplines: ['f1'], excludeTags: ['practice', 'testing'], includeTbd: true }] },
+  { label: 'Ligue des champions', kind: 'Football', rules: [{ id: 'ucl', label: 'Ligue des champions', color: '#7C3AED', series: ['football-cl'], includeTbd: true }] },
+  { label: 'Ligue 1', kind: 'Football', rules: [{ id: 'fl1', label: 'Ligue 1', color: '#2563EB', series: ['football-fl1'], includeTbd: true }] },
+  { label: 'Top 14', kind: 'Rugby', rules: [{ id: 'top14', label: 'Top 14', color: '#059669', series: ['rugby-top14'], includeTbd: true }] },
+  { label: 'Gentle Mates', kind: 'Club esport', rules: [{ id: 'm8', label: 'Gentle Mates', color: '#DB2777', organizations: ['gentle-mates'], includeTbd: true }] },
+  { label: 'Karmine Corp', kind: 'Club esport', rules: [{ id: 'kc', label: 'Karmine Corp', color: '#D97706', organizations: ['karmine-corp'], includeTbd: true }] },
 ];
+
+/** Typing here opens the explorer on its results (from 2 characters), the typing goes on there. */
+const search = ref('');
+const typed = useDebounced(search, 300);
+function searchCatalog(q: string) {
+  if (!isSearchable(q)) return;
+  openExplorer(q);
+  search.value = '';
+}
+watch(typed, searchCatalog);
 
 function startFrom(p: (typeof PRESETS)[number]) {
   openNew({ name: p.label, rules: p.rules });
@@ -23,21 +34,44 @@ function startFrom(p: (typeof PRESETS)[number]) {
 <template>
   <div>
     <ClientOnly>
-      <!-- Onboarding -->
-      <section v-if="ready && !active" class="flex flex-col gap-6 rounded-card border border-default bg-default p-5 md:p-8">
+      <!-- Onboarding (docs/design/03) -->
+      <section v-if="ready && !active" class="mx-auto flex max-w-3xl flex-col gap-6 rounded-dialog border border-default bg-default p-5 shadow-float md:mt-6 md:p-8">
         <div>
-          <h1 class="text-2xl font-bold">Ton programme sport & esport, au même endroit</h1>
-          <p class="mt-2 text-muted">
-            F1, foot, rugby, biathlon, LoL, Rocket League, CoD… Choisis ce que tu suis, vois ce qui arrive, et abonne ton agenda. Pas besoin de compte.
-          </p>
+          <h1 class="text-2xl font-bold text-highlighted">Ton programme sport & esport, au même endroit</h1>
+          <p class="mt-2 text-toned">Choisis ce que tu suis, vois ce qui arrive, et abonne ton agenda. Pas besoin de compte.</p>
         </div>
+        <UInput
+          v-model="search"
+          size="xl"
+          icon="i-lucide-search"
+          placeholder="Une équipe, un club, une compétition…"
+          aria-label="Rechercher une équipe, un club, une compétition ou un sport"
+          :maxlength="80"
+          class="w-full"
+          @keydown.enter.prevent="searchCatalog(search)"
+        />
         <div>
-          <p class="mb-2 text-sm font-medium">Démarrer rapidement</p>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <UButton v-for="p in PRESETS" :key="p.label" :icon="p.icon" :label="p.label" color="neutral" variant="outline" block @click="startFrom(p)" />
+          <p class="mb-2 text-meta font-semibold text-toned">Ou démarre avec</p>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+            <button
+              v-for="p in PRESETS"
+              :key="p.label"
+              type="button"
+              class="flex min-h-14 items-start gap-3 rounded-card border border-default bg-default p-3 text-left hover:border-accented focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              @click="startFrom(p)"
+            >
+              <span class="mt-1 size-3 shrink-0 rounded-sm" :style="{ background: p.rules[0]?.color }" aria-hidden="true" />
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-semibold text-highlighted">{{ p.label }}</span>
+                <span class="block truncate text-xs text-muted">{{ p.kind }}</span>
+              </span>
+            </button>
           </div>
         </div>
-        <UButton size="lg" icon="i-lucide-plus" label="Composer mon programme sur mesure" class="self-start" @click="openNew()" />
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <UButton size="lg" label="Parcourir tout le catalogue" @click="openExplorer()" />
+          <span class="text-meta text-muted">F1, foot, rugby, biathlon, LoL, Valorant, CS2, RL, CoD…</span>
+        </div>
         <p v-if="!loggedIn && providers.length" class="text-sm text-muted">Connecte-toi pour retrouver ton programme sur tous tes appareils.</p>
         <!-- programme deleted but old feeds left: still reachable -->
         <LegacyFeeds />

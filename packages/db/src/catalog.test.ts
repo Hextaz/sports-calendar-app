@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, DbHandle } from './client.ts';
 import { FOLD_MAP, foldSearch } from '@sc/shared';
 import { sql } from 'drizzle-orm';
-import { browseCatalog, disciplineCounts, foldSql, listOrganizations, listSeries, participantSeries, searchCatalog } from './queries/catalog.ts';
+import { browseCatalog, disciplineCounts, foldSql, listOrganizations, listSeries, participantSeries, searchCatalog, searchParticipants } from './queries/catalog.ts';
 import { createTestDb } from './testing.ts';
 import { upsertEvents } from './upserter.ts';
 
@@ -212,5 +212,14 @@ describe('upcoming counts (30 days)', () => {
     expect(orgs.find((o) => o.slug === 'team-vitality')).toMatchObject({ upcoming: 0 });
     const counts = await disciplineCounts(db, NOW);
     expect(counts).toMatchObject({ football: 2, rugby: 1, biathlon: 0, cod: 1 });
+  });
+});
+
+describe('searchParticipants by organization (« seulement une équipe du club »)', () => {
+  it('lists the teams of a club, and nothing for an unknown club', async () => {
+    const teams = await searchParticipants(db, { organization: 'gentle-mates', now: NOW });
+    expect(teams.map((t) => t.ref)).toEqual(['pandascore:137632']);
+    expect(teams[0]?.organization).toBe('gentle-mates');
+    expect(await searchParticipants(db, { organization: 'nobody', now: NOW })).toEqual([]);
   });
 });

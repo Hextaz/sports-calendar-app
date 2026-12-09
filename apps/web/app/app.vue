@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const { load, syncWithAccount, active } = useCalendars();
 const { loggedIn } = useUserSession();
-const { editorOpen, editing, preset, addRule, focusRule, subscribeOpen } = usePanels();
+const { editorOpen, editing, preset, addRule, focusRule, explorerQuery, subscribeOpen } = usePanels();
 const toast = useToast();
 const route = useRoute();
 const { restore: restorePlanningView } = usePlanningView();
@@ -33,7 +33,7 @@ watch(loggedIn, async (now, before) => {
     <AppBottomNav />
 
     <ClientOnly>
-      <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" :add-rule="addRule" :focus-rule="focusRule" />
+      <CalendarEditor v-model:open="editorOpen" :calendar="editing === 'active' ? active : null" :preset="preset" :add-rule="addRule" :focus-rule="focusRule" :explorer-query="explorerQuery" />
       <SubscribeModal v-if="active" v-model:open="subscribeOpen" :slug="active.slug" :name="active.name" :config="active.config">
         <LegacyFeeds />
       </SubscribeModal>
