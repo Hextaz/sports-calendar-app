@@ -46,13 +46,15 @@ function readHidden(): Record<string, string[]> {
 export function usePlanningView() {
   /** `null` until `restore()` ran in the browser (the default depends on the screen width). */
   const mode = useState<PlanningMode | null>('planningMode', () => null);
-  /** Any instant of the displayed week or month (ms). */
+  /** Any instant of the displayed month, or of the first day of the rolling « Semaine » view (ms). */
   const anchor = useState<number>('planningAnchor', () => Date.now());
   const hidden = useState<Record<string, string[]>>('planningHiddenRules', () => ({}));
 
   /** Read the stored view (browser only). Safe to call several times. */
   function restore() {
     if (mode.value !== null) return;
+    // the server's « now » may be stale (cached page, long open tab): the rolling view starts today here
+    anchor.value = Date.now();
     const stored = readStorage(MODE_KEY);
     mode.value = MODES.find((m) => m === stored) ?? (window.matchMedia('(min-width: 768px)').matches ? 'week' : 'list');
     hidden.value = readHidden();
@@ -63,11 +65,17 @@ export function usePlanningView() {
     writeStorage(MODE_KEY, m);
   }
 
-  /** Previous / next week or month. */
-  function shift(step: -1 | 1) {
+  /**
+   * Previous / next month, or `span` days for the rolling « Semaine » view (its first day is the anchor's).
+   * Back on the current month, the anchor is today again: switching to « Semaine » then starts today.
+   */
+  function shift(step: -1 | 1, span = 7) {
     const d = new Date(anchor.value);
-    if (mode.value === 'month') d.setMonth(d.getMonth() + step, 1);
-    else d.setDate(d.getDate() + 7 * step);
+    if (mode.value === 'month') {
+      d.setMonth(d.getMonth() + step, 1);
+      const today = new Date();
+      if (d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth()) d.setTime(today.getTime());
+    } else d.setDate(d.getDate() + span * step);
     anchor.value = d.getTime();
   }
 

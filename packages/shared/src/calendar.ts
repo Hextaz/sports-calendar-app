@@ -39,6 +39,14 @@ export function weekDays(date: Date): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+/**
+ * `count` consecutive days from `first` (rolling « Semaine » view: today and the next days).
+ * Calendar days, so a DST change never shifts them (PRE-05).
+ */
+export function rollingDays(first: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => addDays(first, i));
+}
+
 /** Weeks (Monday to Sunday) covering a month: 4 to 6 rows, at most 42 days. `month` is 0-based. */
 export function monthGrid(year: number, month: number): string[][] {
   const last = localDayKey(new Date(year, month + 1, 0));

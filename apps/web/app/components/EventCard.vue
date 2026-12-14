@@ -20,6 +20,10 @@ const time = computed(() =>
 );
 const stream = computed(() => props.event.streams.find((s) => s.main) ?? props.event.streams[0]);
 const isMatch = computed(() => props.event.kind === 'match' && sortedSlots.value.length >= 2);
+/** No empty logo boxes when the source gives none (football-data, PandaScore without image…). */
+const hasLogos = computed(() => sortedSlots.value.some((s) => s.participant?.logoUrl));
+/** The competition line only when it says more than the series already shown (« LEC Winter » twice otherwise). */
+const competition = computed(() => (props.event.competition.name !== props.event.series.name ? props.event.competition.name : null));
 
 const badge = computed(() => statusBadgeProps(props.event));
 
@@ -71,7 +75,7 @@ const brokenLogos = reactive(new Set<string>());
                 class="size-5 rounded-sm object-contain"
                 @error="brokenLogos.add(s.participant.logoUrl)"
               />
-              <span v-else class="size-5 rounded-sm bg-current/10" />
+              <span v-else-if="hasLogos" class="size-5 rounded-sm bg-current/10" />
               <span class="truncate" :class="{ italic: !s.participant }" :title="s.participant?.name ?? s.label ?? ''">
                 {{ slotName(s) }}
               </span>
@@ -80,7 +84,7 @@ const brokenLogos = reactive(new Set<string>());
           </span>
           <span v-else class="block font-medium">{{ event.title }}</span>
 
-          <span v-if="event.kind === 'match' && event.title" class="mt-1 block truncate text-xs">{{ event.competition.name }}</span>
+          <span v-if="event.kind === 'match' && competition" class="mt-1 block truncate text-xs">{{ competition }}</span>
           <span class="sr-only">, voir le détail</span>
         </span>
       </button>

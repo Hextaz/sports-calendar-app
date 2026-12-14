@@ -11,6 +11,7 @@ import {
   shortTitle,
   splitAtMidnight,
   visibleMatches,
+  rollingDays,
   weekDays,
   type DaySegment,
 } from './calendar.ts';
@@ -68,6 +69,15 @@ describe('days and weeks', () => {
     ]);
     // a Sunday belongs to the week that started six days earlier
     expect(weekDays(new Date(2026, 11, 13, 23, 30))[0]).toBe('2026-12-07');
+  });
+
+  it('PRE-11: the rolling view starts on the given day, whatever the weekday, across a DST change', () => {
+    // a Thursday: today and the six next days, not Monday to Sunday
+    expect(rollingDays('2026-12-17', 7)).toEqual([
+      '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23',
+    ]);
+    expect(rollingDays('2026-10-24', 3)).toEqual(['2026-10-24', '2026-10-25', '2026-10-26']);
+    expect(rollingDays('2026-12-31', 2)).toEqual(['2026-12-31', '2027-01-01']);
   });
 
   it('builds the month grid from the Monday before the 1st to the Sunday after the last day', () => {

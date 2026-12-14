@@ -80,7 +80,8 @@ Chaque règle a une couleur (`base`). Les créneaux utilisent un fond clair (`ti
 ### Structure de page
 
 - Bureau : en-tête 60 px (logo, Semaine / Mois / Liste, « Ajouter à mon agenda », « Partager », « Se connecter ») ; colonne gauche « Ce que je suis » (~280–300 px) ; calendrier au centre.
-- Mobile (< 768 px) : Liste par défaut, filtres par règle en pastilles défilantes, barre du bas Agenda / Semaine / Règles / Compte.
+- Bureau : la grille Semaine remplit la hauteur de l'écran (PRE-12), la colonne gauche reste visible en défilant.
+- Mobile (< 768 px) : pas de carte autour du planning (la page fait office de fond), Liste par défaut, filtres par règle en pastilles défilantes, barre du bas Agenda / Semaine / Règles / Compte.
 
 ---
 
@@ -90,7 +91,7 @@ Chaque règle a une couleur (`base`). Les créneaux utilisent un fond clair (`ti
 - **Priorité de couleur** : un match présent dans plusieurs règles prend la couleur de la **première** règle de la liste ; les autres apparaissent en petites pastilles. L'ordre se change par glisser-déposer (mobile) ou « Monter » (menu ⋮).
 - **Flux .ics** (#9) : un flux par règle (recommandé : Google, Apple et Outlook n'appliquent qu'une couleur par abonnement) **et** un flux combiné. Dans les flux par règle, un match n'apparaît que dans celui de la première règle correspondante. Une règle supprimée sert un calendrier vide. Modifier une règle ne change jamais son lien.
 - **Flux combiné** (#14) : titres préfixés par la règle (« [PSG] Lens – PSG ») pour les nouveaux programmes ; option pour les existants.
-- **Vue Semaine** (#11) : plage horaire **automatique** (première à dernière heure de match de la semaine, marge d'1 h) ; ligne « Heure à confirmer » pour les horaires inconnus ; matchs simultanés côte à côte ; ligne « maintenant » ; matchs terminés grisés.
+- **Vue Semaine** (#11) : **glissante**, elle commence aujourd'hui (7 jours sur ordinateur, 5 sur tablette, 3 sur téléphone, PRE-11) — la maquette 01 montrait lundi–dimanche, ce qui affichait surtout des matchs passés en fin de semaine ; plage horaire **automatique** (première à dernière heure de match de la semaine, marge d'1 h) ; ligne « Heure à confirmer » pour les horaires inconnus ; matchs simultanés côte à côte ; ligne « maintenant » ; matchs terminés grisés.
 - **Légende cliquable** : décocher une règle la masque dans l'appli, sans toucher aux abonnements.
 - **Anti-spoiler** : scores absents partout ; la fenêtre de détail affiche « Score masqué » (le bouton « afficher » de la maquette n'est pas dans le MVP, voir #12).
 - **Logos d'équipes** : dans la fenêtre de détail, l'explorateur et la liste ; pas dans les créneaux de la grille (trop petits).
