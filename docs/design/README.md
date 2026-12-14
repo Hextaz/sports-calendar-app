@@ -81,7 +81,7 @@ Chaque règle a une couleur (`base`). Les créneaux utilisent un fond clair (`ti
 
 - Bureau : en-tête 60 px (logo, Semaine / Mois / Liste, « Ajouter à mon agenda », « Partager », « Se connecter ») ; colonne gauche « Ce que je suis » (~280–300 px) ; calendrier au centre.
 - Bureau : la grille Semaine remplit la hauteur de l'écran (PRE-12), la colonne gauche reste visible en défilant.
-- Mobile (< 768 px) : pas de carte autour du planning (la page fait office de fond), Liste par défaut, filtres par règle en pastilles défilantes, barre du bas Agenda / Semaine / Règles / Compte.
+- Mobile (< 768 px) : pas de carte autour du planning (la page fait office de fond), Liste par défaut, filtres par règle en pastilles défilantes, barre du bas Liste / Semaine / Mois / Règles / Compte (mêmes noms que l'en-tête bureau ; Mois compact avec la liste du jour choisi, #27).
 
 ---
 
@@ -92,6 +92,8 @@ Chaque règle a une couleur (`base`). Les créneaux utilisent un fond clair (`ti
 - **Flux .ics** (#9) : un flux par règle (recommandé : Google, Apple et Outlook n'appliquent qu'une couleur par abonnement) **et** un flux combiné. Dans les flux par règle, un match n'apparaît que dans celui de la première règle correspondante. Une règle supprimée sert un calendrier vide. Modifier une règle ne change jamais son lien.
 - **Flux combiné** (#14) : titres préfixés par la règle (« [PSG] Lens – PSG ») pour les nouveaux programmes ; option pour les existants.
 - **Vue Semaine** (#11) : **glissante**, elle commence aujourd'hui (7 jours sur ordinateur, 5 sur tablette, 3 sur téléphone, PRE-11) — la maquette 01 montrait lundi–dimanche, ce qui affichait surtout des matchs passés en fin de semaine ; plage horaire **automatique** (première à dernière heure de match de la semaine, marge d'1 h) ; ligne « Heure à confirmer » pour les horaires inconnus ; matchs simultanés côte à côte ; ligne « maintenant » ; matchs terminés grisés.
+- **Liste compacte** (#29) : une ligne par match sur ordinateur (heure · équipes · discipline et série à droite), deux sur mobile ; le nom de la règle n'est affiché que s'il n'est pas déjà dans le titre, la série ou la compétition.
+- **Matchs simultanés** (#28) : au-delà de ce que la colonne peut montrer côte à côte, un seul bloc liste les matchs (PRE-14).
 - **Légende cliquable** : décocher une règle la masque dans l'appli, sans toucher aux abonnements.
 - **Anti-spoiler** : scores absents partout ; la fenêtre de détail affiche « Score masqué » (le bouton « afficher » de la maquette n'est pas dans le MVP, voir #12).
 - **Logos d'équipes** : dans la fenêtre de détail, l'explorateur et la liste ; pas dans les créneaux de la grille (trop petits).

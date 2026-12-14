@@ -53,6 +53,14 @@ export function slotName(slot: EventView['slots'][number] | undefined): string {
   return slot.participant?.shortName || slot.participant?.name || slot.label || 'TBD';
 }
 
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** The rule's name is already in the event title (« Karmine Corp » for « Karmine Corp – Fnatic »): not repeated in the list (#29). */
+export function ruleLabelIsRedundant(label: string, title: string): boolean {
+  const l = fold(label);
+  return l.length > 0 && fold(title).includes(l);
+}
+
 /** Human title: "[CoD] TOR vs PAR · Call of Duty League" or "[F1] Bahrain Grand Prix – Race". */
 export function eventSummary(event: EventView): string {
   const d = getDiscipline(event.discipline);

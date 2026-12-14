@@ -12,6 +12,7 @@ import {
   splitAtMidnight,
   visibleMatches,
   rollingDays,
+  defaultMonthDay,
   weekDays,
   type DaySegment,
 } from './calendar.ts';
@@ -78,6 +79,15 @@ describe('days and weeks', () => {
     ]);
     expect(rollingDays('2026-10-24', 3)).toEqual(['2026-10-24', '2026-10-25', '2026-10-26']);
     expect(rollingDays('2026-12-31', 2)).toEqual(['2026-12-31', '2027-01-01']);
+  });
+
+  it('PRE-13: the month selects today, else its first day with an event, else its 1st', () => {
+    const dec = monthGrid(2026, 11);
+    expect(defaultMonthDay(dec, 11, '2026-12-17', new Set(['2026-12-20']))).toBe('2026-12-17');
+    // another month: the first day of that month with an event, not a day of the previous month shown in the grid
+    const jan = monthGrid(2027, 0);
+    expect(defaultMonthDay(jan, 0, '2026-12-17', new Set(['2026-12-29', '2027-01-09', '2027-01-04']))).toBe('2027-01-04');
+    expect(defaultMonthDay(jan, 0, '2026-12-17', new Set())).toBe('2027-01-01');
   });
 
   it('builds the month grid from the Monday before the 1st to the Sunday after the last day', () => {
@@ -200,6 +210,21 @@ describe('layoutDay', () => {
   it('puts overlapping events side by side', () => {
     const out = layoutDay([seg('b', 1020, 1140), seg('a', 995, 1100)]);
     expect(out.map((o) => [o.event.id, o.lane, o.lanes])).toEqual([['a', 0, 2], ['b', 1, 2]]);
+  });
+
+  it('PRE-14: numbers the groups of overlapping events and gives each its time span', () => {
+    const out = layoutDay([seg('a', 600, 660), seg('b', 630, 720), seg('c', 700, 760), seg('d', 800, 860)]);
+    const byId = Object.fromEntries(out.map((s) => [s.event.id, s]));
+    // a–b–c chain into one group (a overlaps b, b overlaps c), d is alone
+    expect([byId.a!.group, byId.b!.group, byId.c!.group]).toEqual([0, 0, 0]);
+    expect(byId.d!.group).toBe(1);
+    expect([byId.a!.groupStart, byId.a!.groupEnd]).toEqual([600, 760]);
+    expect([byId.d!.groupStart, byId.d!.groupEnd]).toEqual([800, 860]);
+  });
+
+  it('PRE-14: a group spans at least the minimum duration of its shortest event', () => {
+    const [only] = layoutDay([seg('a', 600, 605)], 30);
+    expect([only!.groupStart, only!.groupEnd]).toEqual([600, 630]);
   });
 
   it('PRE-03: four simultaneous events take four lanes', () => {

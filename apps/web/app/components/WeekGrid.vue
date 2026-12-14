@@ -8,6 +8,8 @@ import {
   layoutDay,
   localDayKey,
   matchedRuleDisplays,
+  participantInitials,
+  slotName,
   shortTitle,
   splitAtMidnight,
   statusBadge,
@@ -52,10 +54,29 @@ const segments = computed(() => props.events.flatMap(splitAtMidnight).filter((s)
 const range = computed(() => computeHourRange(segments.value));
 const hours = computed(() => Array.from({ length: range.value.endHour - range.value.startHour }, (_, i) => range.value.startHour + i));
 
+type Laid = ClampedSegment & LaidOutSegment;
+/** A slot in its lane, or a group of simultaneous events too many for the column (PRE-14). */
+type DayItem = { kind: 'slot'; key: string; seg: Laid } | { kind: 'group'; key: string; startMin: number; endMin: number; segs: Laid[] };
+
 const byDay = computed(() => {
   const clamped = clampToRange(segments.value, range.value);
-  const map = new Map<string, Array<ClampedSegment & LaidOutSegment>>();
-  for (const d of props.days) map.set(d, layoutDay(clamped.filter((s) => s.day === d), MIN_SLOT_MIN));
+  const map = new Map<string, DayItem[]>();
+  for (const d of props.days) {
+    const laid = layoutDay(clamped.filter((s) => s.day === d), MIN_SLOT_MIN);
+    const items: DayItem[] = [];
+    const groups = new Map<number, Laid[]>();
+    for (const s of laid) {
+      if (s.lanes > 1 && colWidth.value / s.lanes < MIN_LANE_PX) {
+        const g = groups.get(s.group);
+        if (g) g.push(s);
+        else groups.set(s.group, [s]);
+      } else items.push({ kind: 'slot', key: `${s.event.id}-${s.day}`, seg: s });
+    }
+    for (const [g, segs] of groups) {
+      items.push({ kind: 'group', key: `group-${d}-${g}`, startMin: segs[0]!.groupStart, endMin: segs[0]!.groupEnd, segs });
+    }
+    map.set(d, items);
+  }
   return map;
 });
 
@@ -63,6 +84,12 @@ const columns = computed(() => ({ gridTemplateColumns: `56px repeat(${props.days
 
 const desktop = useIsDesktop();
 const grid = useTemplateRef<HTMLElement>('grid');
+/** Below this width, simultaneous events are listed in one block instead of side-by-side lanes (PRE-14). */
+const MIN_LANE_PX = 84;
+/** Below this width, a lane shows team initials (« KC – FNC »). */
+const INITIALS_PX = 110;
+const gridWidth = useElementWidth(grid);
+const colWidth = computed(() => (gridWidth.value ? (gridWidth.value - 56) / props.days.length : 200));
 const hourPx = ref(MIN_HOUR_PX);
 /** Spread the hours over the height left on screen (page padding, or the bottom bar on a phone, below). */
 function fit() {
@@ -96,6 +123,31 @@ const nowTop = computed(() => {
 
 function rulesOf(e: EventView): RuleDisplay[] {
   return matchedRuleDisplays(e.matchedRuleIds, props.displays);
+}
+
+/** Title of a slot: initials when its lane is very narrow, the full title stays in its aria-label. */
+function slotTitle(s: LaidOutSegment): string {
+  const e = s.event;
+  if (colWidth.value / s.lanes >= INITIALS_PX || e.kind !== 'match' || e.slots.length < 2) return shortTitle(e);
+  return [...e.slots]
+    .sort((a, b) => a.slot - b.slot)
+    .map((x) => (x.participant ? participantInitials(x.participant) : slotName(x)))
+    .join(' – ');
+}
+
+function groupStyle(item: { startMin: number; endMin: number }) {
+  const top = ((item.startMin - range.value.startHour * 60) / 60) * hourPx.value;
+  return { top: `${top}px`, height: `${((item.endMin - item.startMin) / 60) * hourPx.value - 2}px` };
+}
+
+/** Same start for the whole group: said once in its header, more room for the titles. */
+const sameStart = (segs: readonly ClampedSegment[]) => segs.every((g) => g.startMin === segs[0]!.startMin && !g.continuesBefore);
+function groupHeading(segs: readonly ClampedSegment[]): string {
+  return sameStart(segs) ? `${when(segs[0]!)} · ${segs.length} en même temps` : `${segs.length} en même temps`;
+}
+
+function dotColour(e: EventView): string {
+  return rulesOf(e)[0]?.tokens.base ?? '#94A3B8';
 }
 
 function slotHeight(s: LaidOutSegment): number {
@@ -166,7 +218,10 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
 
       <!-- « Heure à confirmer » row (PRE-04) -->
       <div v-if="tbdByDay.size" class="grid border-t border-muted" :style="columns">
-        <div class="flex items-center justify-end px-1.5 text-right text-[11px] leading-tight text-muted">Heure à confirmer</div>
+        <div class="flex items-center justify-end pr-2 text-muted" title="Heure à confirmer">
+          <UIcon name="i-lucide-clock-alert" class="size-4" aria-hidden="true" />
+          <span class="sr-only">Heure à confirmer</span>
+        </div>
         <div v-for="d in days" :key="d" class="flex min-w-0 flex-col gap-1 border-l border-muted p-1">
           <EventDetail v-for="e in tbdByDay.get(d) ?? []" :key="e.id" :event="e" :rules="rulesOf(e)">
             <button
@@ -202,39 +257,63 @@ const headerFmt = (d: string, opts: Intl.DateTimeFormatOptions) => dayStart(d).t
         :class="{ 'bg-primary/[0.03]': d === today }"
         :style="{ backgroundImage: `repeating-linear-gradient(to bottom, var(--ui-border-muted) 0 1px, transparent 1px ${hourPx}px)` }"
       >
-        <EventDetail v-for="s in byDay.get(d) ?? []" :key="`${s.event.id}-${s.day}`" :event="s.event" :rules="rulesOf(s.event)">
-          <button
-            type="button"
-            class="absolute flex flex-col overflow-hidden rounded-slot border px-2 py-1 text-left text-xs leading-snug transition-shadow hover:z-10 hover:shadow-float focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
-            :class="{ 'rounded-t-none border-t-dashed': s.continuesBefore, 'rounded-b-none border-b-dashed': s.continuesAfter }"
-            :style="slotStyle(s)"
-            :aria-label="label(s)"
+        <template v-for="item in byDay.get(d) ?? []" :key="item.key">
+          <!-- simultaneous events too many for the column: one block, one line per event (PRE-14) -->
+          <div
+            v-if="item.kind === 'group'"
+            class="absolute inset-x-0.5 z-[1] flex flex-col overflow-y-auto rounded-slot border border-default bg-default shadow-sm"
+            :style="groupStyle(item)"
+            role="group"
+            :aria-label="`${item.segs.length} événements simultanés`"
           >
-            <!-- short slot: « 18:00 Lens – PSG » on one line -->
-            <span v-if="slotHeight(s) < FITS.timeAndTitle" class="flex min-w-0 items-baseline gap-1.5">
-              <span class="shrink-0 tabular-nums opacity-80">{{ when(s) }}</span>
-              <span class="truncate text-[13px] font-semibold">{{ shortTitle(s.event) }}</span>
-            </span>
-            <template v-else>
-              <span class="flex min-w-0 items-center gap-1 tabular-nums opacity-80">
-                <UIcon v-if="s.continuesBefore" name="i-lucide-corner-left-down" class="size-3 shrink-0" />
-                <span class="truncate">{{ when(s) }}</span>
-                <span
-                  v-for="r in rulesOf(s.event).slice(1)"
-                  :key="r.id"
-                  aria-hidden="true"
-                  class="size-1.5 shrink-0 rounded-full"
-                  :style="{ background: r.tokens.base }"
-                />
+            <span class="sticky top-0 bg-default px-2 pt-1 text-[11px] font-semibold text-muted">{{ groupHeading(item.segs) }}</span>
+            <EventDetail v-for="g in item.segs" :key="g.event.id" :event="g.event" :rules="rulesOf(g.event)">
+              <button
+                type="button"
+                class="flex min-h-6 w-full min-w-0 items-center gap-1.5 px-2 text-left text-xs hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                :class="{ 'text-muted': g.event.status === 'finished' }"
+                :aria-label="label(g)"
+              >
+                <span class="size-2 shrink-0 rounded-full" :class="{ 'opacity-40': g.event.status === 'finished' }" :style="{ background: dotColour(g.event) }" />
+                <span v-if="!sameStart(item.segs)" class="shrink-0 tabular-nums opacity-80">{{ when(g) }}</span>
+                <span class="truncate font-semibold">{{ shortTitle(g.event) }}</span>
+              </button>
+            </EventDetail>
+          </div>
+          <EventDetail v-else :event="item.seg.event" :rules="rulesOf(item.seg.event)">
+            <button
+              type="button"
+              class="absolute flex flex-col overflow-hidden rounded-slot border px-2 py-1 text-left text-xs leading-snug transition-shadow hover:z-10 hover:shadow-float focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
+              :class="{ 'rounded-t-none border-t-dashed': item.seg.continuesBefore, 'rounded-b-none border-b-dashed': item.seg.continuesAfter }"
+              :style="slotStyle(item.seg)"
+              :aria-label="label(item.seg)"
+            >
+              <!-- short slot: « 18:00 Lens – PSG » on one line -->
+              <span v-if="slotHeight(item.seg) < FITS.timeAndTitle" class="flex min-w-0 items-baseline gap-1.5">
+                <span class="shrink-0 tabular-nums opacity-80">{{ when(item.seg) }}</span>
+                <span class="truncate text-[13px] font-semibold">{{ slotTitle(item.seg) }}</span>
               </span>
-              <span class="text-[13px] font-semibold" :class="slotHeight(s) >= FITS.twoLineTitle ? 'line-clamp-2 break-words' : 'truncate'">
-                {{ shortTitle(s.event) }}
-              </span>
-              <span v-if="slotHeight(s) >= FITS.detail" class="truncate opacity-80">{{ detail(s.event) }}</span>
-            </template>
-            <UIcon v-if="s.continuesAfter" name="i-lucide-corner-right-down" class="absolute right-1 bottom-0.5 size-3 opacity-70" aria-hidden="true" />
-          </button>
-        </EventDetail>
+              <template v-else>
+                <span class="flex min-w-0 items-center gap-1 tabular-nums opacity-80">
+                  <UIcon v-if="item.seg.continuesBefore" name="i-lucide-corner-left-down" class="size-3 shrink-0" />
+                  <span class="truncate">{{ when(item.seg) }}</span>
+                  <span
+                    v-for="r in rulesOf(item.seg.event).slice(1)"
+                    :key="r.id"
+                    aria-hidden="true"
+                    class="size-1.5 shrink-0 rounded-full"
+                    :style="{ background: r.tokens.base }"
+                  />
+                </span>
+                <span class="text-[13px] font-semibold" :class="slotHeight(item.seg) >= FITS.twoLineTitle ? 'line-clamp-2 break-words' : 'truncate'">
+                  {{ slotTitle(item.seg) }}
+                </span>
+                <span v-if="slotHeight(item.seg) >= FITS.detail" class="truncate opacity-80">{{ detail(item.seg.event) }}</span>
+              </template>
+              <UIcon v-if="item.seg.continuesAfter" name="i-lucide-corner-right-down" class="absolute right-1 bottom-0.5 size-3 opacity-70" aria-hidden="true" />
+            </button>
+          </EventDetail>
+        </template>
 
         <!-- « now » line -->
         <div v-if="d === today && nowTop !== null" class="pointer-events-none absolute inset-x-0 z-10" :style="{ top: `${nowTop}px` }" aria-hidden="true">
