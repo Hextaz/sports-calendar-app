@@ -43,16 +43,16 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-5">
     <div v-if="loading && !events.length" class="flex flex-col gap-2">
       <USkeleton v-for="i in 5" :key="i" class="h-16 w-full" />
     </div>
     <section v-for="g in groups" :key="g.key">
-      <h2 class="sticky top-(--ui-header-height) z-10 -mx-1 mb-2 bg-default/90 px-1 py-1 text-sm font-semibold text-toned first-letter:uppercase backdrop-blur">
+      <h2 class="sticky top-(--ui-header-height) z-10 -mx-1 mb-2 bg-muted/90 px-1 md:bg-default/90 py-1 text-sm font-semibold text-toned first-letter:uppercase backdrop-blur">
         {{ g.label }}
         <span class="ml-1 font-normal text-muted">({{ g.items.length }})</span>
       </h2>
-      <div class="flex flex-col gap-2">
+      <div class="flex flex-col gap-1.5">
         <EventCard v-for="e in g.items" :key="e.id" :event="e" :rules="matchedRules(e)" />
       </div>
     </section>

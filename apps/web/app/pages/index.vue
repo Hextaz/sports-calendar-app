@@ -95,9 +95,10 @@ function startFrom(p: (typeof PRESETS)[number]) {
       </section>
 
       <!-- Current programme: week, month or list (#11) -->
-      <section v-else-if="ready && active" class="rounded-card border border-default bg-default p-4 md:p-5">
-        <div class="mb-4 flex items-center gap-2">
-          <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-highlighted">{{ active.name }}</h1>
+      <!-- a card on a computer; on a phone the page itself, no card inside the page (more room for the grid) -->
+      <section v-else-if="ready && active" class="md:rounded-card md:border md:border-default md:bg-default md:p-5">
+        <div class="mb-3 flex items-center gap-2">
+          <h1 class="min-w-0 flex-1 truncate text-lg font-bold text-highlighted md:text-xl">{{ active.name }}</h1>
           <div class="flex gap-1 md:hidden">
             <UButton icon="i-lucide-sliders-horizontal" color="neutral" variant="outline" size="lg" square aria-label="Modifier mon programme" @click="openEdit()" />
             <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" square aria-label="Ajouter une règle" @click="openEdit({ addRule: true })" />

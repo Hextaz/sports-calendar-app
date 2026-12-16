@@ -7,9 +7,11 @@ import {
   filterOnlyConfig,
   localDayKey,
   monthGrid,
+  planningKeyAction,
+  rollingDays,
   splitAtMidnight,
+  swipeStep,
   visibleMatches,
-  weekDays,
   type CalendarViewConfig,
   type EventView,
 } from '@sc/shared';
@@ -26,7 +28,7 @@ provideEventDetail({
   viewRule: props.editable ? (ruleId) => openEdit({ focusRule: ruleId }) : null,
 });
 
-const { mode, anchor, restore, shift, goToday, showWeekOf, hiddenRules, toggleRule } = usePlanningView();
+const { mode, anchor, restore, setMode, shift, goToday, showWeekOf, hiddenRules, toggleRule } = usePlanningView();
 // rendered in the browser only (ClientOnly): the stored view is known before the first fetch
 restore();
 const displays = useRuleDisplays(() => props.config.rules);
@@ -38,7 +40,14 @@ const showPast = ref(false);
 const c = computed(() => encodeConfig(filterOnlyConfig(props.config)));
 
 const anchorDate = computed(() => new Date(anchor.value));
-const week = computed(() => weekDays(anchorDate.value));
+/**
+ * « Semaine »: today (or the day chosen in the month) and the next days, not Monday to Sunday (PRE-11).
+ * As many days as the width allows: 7 on a computer, 5 on a tablet, 3 on a phone, never a sideways scroll.
+ */
+const root = useTemplateRef<HTMLElement>('root');
+const width = useElementWidth(root);
+const dayCount = computed(() => (width.value === 0 || width.value >= 860 ? 7 : width.value >= 540 ? 5 : 3));
+const week = computed(() => rollingDays(localDayKey(anchorDate.value), dayCount.value));
 const month = computed(() => ({ year: anchorDate.value.getFullYear(), month: anchorDate.value.getMonth() }));
 const monthWeeks = computed(() => monthGrid(month.value.year, month.value.month));
 /** Days shown by the week or month grid. */
@@ -107,29 +116,91 @@ const title = computed(() => {
     const s = new Date(month.value.year, month.value.month, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
-  const [first, last] = [dayStart(week.value[0]!), dayStart(week.value[6]!)];
+  const [first, last] = [dayStart(week.value[0]!), dayStart(week.value[week.value.length - 1]!)];
+  const thisYear = first.getFullYear() === new Date(now.value).getFullYear() && last.getFullYear() === first.getFullYear();
   const sameYear = first.getFullYear() === last.getFullYear();
+  // the year only when it is not the current one: « 17 – 23 décembre », « 30 déc. 2026 – 5 janv. 2027 »
+  const year: Intl.DateTimeFormatOptions = thisYear ? {} : { year: 'numeric' };
   if (sameYear && first.getMonth() === last.getMonth()) {
-    return `${first.getDate()} – ${last.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+    return `${first.getDate()} – ${last.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', ...year })}`;
   }
-  const opts: Intl.DateTimeFormatOptions = sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' };
-  return `${first.toLocaleDateString('fr-FR', opts)} – ${last.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) };
+  return `${first.toLocaleDateString('fr-FR', opts)} – ${last.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...year })}`;
 });
 
-const isCurrent = computed(() => gridSet.value.has(localDayKey(new Date(now.value))));
+/** « Aujourd'hui » has nothing to do: the month of today, or the rolling view starting today. */
+const isCurrent = computed(() => {
+  const today = localDayKey(new Date(now.value));
+  return mode.value === 'week' ? week.value[0] === today : gridSet.value.has(today);
+});
 const legend = computed(() => [...displays.value.values()]);
+const isDesktop = useIsDesktop();
+
+/**
+ * Keyboard (PRE-15): ← / → period, T today, S / M / L view. Never while typing, in a control that uses
+ * the arrows itself, or while a window (editor, detail, subscription) is open.
+ */
+const KEYS_OWNED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="tablist"], [role="listbox"], [role="menu"], [role="slider"]';
+function onKeydown(e: KeyboardEvent) {
+  if (!mode.value || e.defaultPrevented || e.isComposing) return;
+  if (e.target instanceof Element && e.target.closest(KEYS_OWNED)) return;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+  const action = planningKeyAction(e, mode.value);
+  if (!action) return;
+  e.preventDefault();
+  if ('shift' in action) shift(action.shift, dayCount.value);
+  else if ('today' in action) goToday();
+  else setMode(action.mode);
+}
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+
+/** Swipe on the week or month grid (PRE-15): judged when the finger lifts, the vertical scroll is never blocked. */
+let touchStart: { x: number; y: number } | null = null;
+function onTouchStart(e: TouchEvent) {
+  const t = e.touches.length === 1 ? e.touches[0] : undefined;
+  touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+}
+function onTouchEnd(e: TouchEvent) {
+  const t = e.changedTouches[0];
+  const step = touchStart && t ? swipeStep(t.clientX - touchStart.x, t.clientY - touchStart.y) : null;
+  touchStart = null;
+  if (step) shift(step, dayCount.value);
+}
+function onTouchCancel() {
+  touchStart = null;
+}
 const loading = computed(() => status.value === 'pending' || mode.value === null);
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <!-- Toolbar: navigation (week / month) and legend -->
+  <div ref="root" class="flex flex-col gap-3">
+    <!-- Toolbar: navigation (week / month) or list actions -->
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div v-if="mode === 'week' || mode === 'month'" class="flex items-center gap-2">
-        <UButton icon="i-lucide-chevron-left" color="neutral" variant="outline" square :aria-label="mode === 'week' ? 'Semaine précédente' : 'Mois précédent'" @click="shift(-1)" />
-        <UButton icon="i-lucide-chevron-right" color="neutral" variant="outline" square :aria-label="mode === 'week' ? 'Semaine suivante' : 'Mois suivant'" @click="shift(1)" />
-        <UButton label="Aujourd'hui" color="neutral" variant="outline" :disabled="isCurrent" @click="goToday" />
-        <h2 class="ml-1 text-base font-bold text-highlighted tabular-nums md:text-lg">{{ title }}</h2>
+      <!-- the title is never cut on a computer: the legend goes to the next line instead -->
+      <div v-if="mode === 'week' || mode === 'month'" class="flex min-w-0 items-center gap-1.5 max-md:flex-1 md:shrink-0 md:gap-2">
+        <UButton
+          icon="i-lucide-chevron-left"
+          color="neutral"
+          variant="outline"
+          square
+          :aria-label="mode === 'week' ? `${dayCount} jours précédents` : 'Mois précédent'"
+          :title="`${mode === 'week' ? `${dayCount} jours précédents` : 'Mois précédent'} (←)`"
+          aria-keyshortcuts="ArrowLeft"
+          @click="shift(-1, dayCount)"
+        />
+        <UButton
+          icon="i-lucide-chevron-right"
+          color="neutral"
+          variant="outline"
+          square
+          :aria-label="mode === 'week' ? `${dayCount} jours suivants` : 'Mois suivant'"
+          :title="`${mode === 'week' ? `${dayCount} jours suivants` : 'Mois suivant'} (→)`"
+          aria-keyshortcuts="ArrowRight"
+          @click="shift(1, dayCount)"
+        />
+        <UButton label="Aujourd'hui" color="neutral" variant="outline" title="Aujourd'hui (T)" aria-keyshortcuts="T" :disabled="isCurrent" @click="goToday" />
+        <h2 class="ml-1 min-w-0 truncate text-base font-bold md:overflow-visible md:whitespace-nowrap text-highlighted tabular-nums md:text-lg" aria-live="polite">{{ title }}</h2>
       </div>
       <div v-else-if="mode === 'list'" class="flex flex-1 items-center justify-between gap-2 text-sm">
         <span class="text-muted">{{ listEvents.length }} événement{{ listEvents.length > 1 ? 's' : '' }} sur {{ days }} jours</span>
@@ -139,12 +210,18 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
         </div>
       </div>
 
-      <ul v-if="legend.length" class="ml-auto flex flex-wrap items-center gap-1" aria-label="Règles affichées">
-        <li v-for="r in legend" :key="r.id">
+      <!-- Clickable legend: one scrolling row of pills on a phone (docs/design/06), wrapped on a computer -->
+      <ul
+        v-if="legend.length"
+        class="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] md:mx-0 md:ml-auto md:w-auto md:flex-wrap md:gap-1 md:overflow-visible md:px-0"
+        aria-label="Règles affichées"
+      >
+        <li v-for="r in legend" :key="r.id" class="shrink-0">
           <button
             type="button"
-            class="flex min-h-8 items-center gap-1.5 rounded-full px-2 text-meta transition-opacity hover:bg-elevated"
-            :class="hidden.has(r.id) ? 'text-dimmed line-through' : 'text-toned'"
+            class="flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-meta whitespace-nowrap transition-colors md:min-h-8 md:border-transparent md:px-2 md:hover:bg-elevated"
+            :class="hidden.has(r.id) ? 'border-default text-dimmed line-through' : 'text-toned'"
+            :style="hidden.has(r.id) ? undefined : { borderColor: `${r.tokens.base}40`, background: isDesktop ? undefined : r.tokens.tint, color: isDesktop ? undefined : r.tokens.ink }"
             :aria-pressed="!hidden.has(r.id)"
             :title="hidden.has(r.id) ? 'Afficher cette règle' : 'Masquer cette règle (ici seulement)'"
             @click="toggleRule(slug, r.id)"
@@ -173,10 +250,17 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
         <USkeleton class="h-80 w-full" />
       </div>
       <template v-else>
-        <p v-if="periodEmpty && !error" class="rounded-lg border border-dashed border-default p-4 text-center text-sm text-muted">
-          {{ mode === 'week' ? 'Rien de prévu cette semaine pour tes règles.' : 'Rien de prévu ce mois-ci pour tes règles.' }}
+        <p v-if="periodEmpty && !error" class="rounded-lg border border-dashed border-default p-3 text-center text-sm text-muted">
+          {{ mode === 'week' ? `Rien de prévu sur ces ${dayCount} jours pour tes règles.` : 'Rien de prévu ce mois-ci pour tes règles.' }}
         </p>
-        <div class="overflow-hidden rounded-card border border-default" :class="{ 'opacity-60': status === 'pending' }">
+        <!-- overflow-clip, not hidden: the day headers of the week stay sticky under the page header -->
+        <div
+          class="overflow-clip rounded-card border border-default bg-default"
+          :class="{ 'opacity-60': status === 'pending' }"
+          @touchstart.passive="onTouchStart"
+          @touchend.passive="onTouchEnd"
+          @touchcancel.passive="onTouchCancel"
+        >
           <WeekGrid v-if="mode === 'week'" :days="week" :events="gridEvents" :displays="displays" :now="now" :anti-spoiler="config.antiSpoiler" />
           <MonthGrid v-else :weeks="monthWeeks" :month="month.month" :events="gridEvents" :displays="displays" :now="now" @week="(d) => showWeekOf(dayStart(d))" />
         </div>
