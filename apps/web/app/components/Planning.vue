@@ -7,8 +7,10 @@ import {
   filterOnlyConfig,
   localDayKey,
   monthGrid,
+  planningKeyAction,
   rollingDays,
   splitAtMidnight,
+  swipeStep,
   visibleMatches,
   type CalendarViewConfig,
   type EventView,
@@ -26,7 +28,7 @@ provideEventDetail({
   viewRule: props.editable ? (ruleId) => openEdit({ focusRule: ruleId }) : null,
 });
 
-const { mode, anchor, restore, shift, goToday, showWeekOf, hiddenRules, toggleRule } = usePlanningView();
+const { mode, anchor, restore, setMode, shift, goToday, showWeekOf, hiddenRules, toggleRule } = usePlanningView();
 // rendered in the browser only (ClientOnly): the stored view is known before the first fetch
 restore();
 const displays = useRuleDisplays(() => props.config.rules);
@@ -133,6 +135,41 @@ const isCurrent = computed(() => {
 });
 const legend = computed(() => [...displays.value.values()]);
 const isDesktop = useIsDesktop();
+
+/**
+ * Keyboard (PRE-15): ← / → period, T today, S / M / L view. Never while typing, in a control that uses
+ * the arrows itself, or while a window (editor, detail, subscription) is open.
+ */
+const KEYS_OWNED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="tablist"], [role="listbox"], [role="menu"], [role="slider"]';
+function onKeydown(e: KeyboardEvent) {
+  if (!mode.value || e.defaultPrevented || e.isComposing) return;
+  if (e.target instanceof Element && e.target.closest(KEYS_OWNED)) return;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+  const action = planningKeyAction(e, mode.value);
+  if (!action) return;
+  e.preventDefault();
+  if ('shift' in action) shift(action.shift, dayCount.value);
+  else if ('today' in action) goToday();
+  else setMode(action.mode);
+}
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+
+/** Swipe on the week or month grid (PRE-15): judged when the finger lifts, the vertical scroll is never blocked. */
+let touchStart: { x: number; y: number } | null = null;
+function onTouchStart(e: TouchEvent) {
+  const t = e.touches.length === 1 ? e.touches[0] : undefined;
+  touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+}
+function onTouchEnd(e: TouchEvent) {
+  const t = e.changedTouches[0];
+  const step = touchStart && t ? swipeStep(t.clientX - touchStart.x, t.clientY - touchStart.y) : null;
+  touchStart = null;
+  if (step) shift(step, dayCount.value);
+}
+function onTouchCancel() {
+  touchStart = null;
+}
 const loading = computed(() => status.value === 'pending' || mode.value === null);
 </script>
 
@@ -148,6 +185,8 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
           variant="outline"
           square
           :aria-label="mode === 'week' ? `${dayCount} jours précédents` : 'Mois précédent'"
+          :title="`${mode === 'week' ? `${dayCount} jours précédents` : 'Mois précédent'} (←)`"
+          aria-keyshortcuts="ArrowLeft"
           @click="shift(-1, dayCount)"
         />
         <UButton
@@ -156,9 +195,11 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
           variant="outline"
           square
           :aria-label="mode === 'week' ? `${dayCount} jours suivants` : 'Mois suivant'"
+          :title="`${mode === 'week' ? `${dayCount} jours suivants` : 'Mois suivant'} (→)`"
+          aria-keyshortcuts="ArrowRight"
           @click="shift(1, dayCount)"
         />
-        <UButton label="Aujourd'hui" color="neutral" variant="outline" :disabled="isCurrent" @click="goToday" />
+        <UButton label="Aujourd'hui" color="neutral" variant="outline" title="Aujourd'hui (T)" aria-keyshortcuts="T" :disabled="isCurrent" @click="goToday" />
         <h2 class="ml-1 min-w-0 truncate text-base font-bold md:overflow-visible md:whitespace-nowrap text-highlighted tabular-nums md:text-lg" aria-live="polite">{{ title }}</h2>
       </div>
       <div v-else-if="mode === 'list'" class="flex flex-1 items-center justify-between gap-2 text-sm">
@@ -213,7 +254,13 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
           {{ mode === 'week' ? `Rien de prévu sur ces ${dayCount} jours pour tes règles.` : 'Rien de prévu ce mois-ci pour tes règles.' }}
         </p>
         <!-- overflow-clip, not hidden: the day headers of the week stay sticky under the page header -->
-        <div class="overflow-clip rounded-card border border-default bg-default" :class="{ 'opacity-60': status === 'pending' }">
+        <div
+          class="overflow-clip rounded-card border border-default bg-default"
+          :class="{ 'opacity-60': status === 'pending' }"
+          @touchstart.passive="onTouchStart"
+          @touchend.passive="onTouchEnd"
+          @touchcancel.passive="onTouchCancel"
+        >
           <WeekGrid v-if="mode === 'week'" :days="week" :events="gridEvents" :displays="displays" :now="now" :anti-spoiler="config.antiSpoiler" />
           <MonthGrid v-else :weeks="monthWeeks" :month="month.month" :events="gridEvents" :displays="displays" :now="now" @week="(d) => showWeekOf(dayStart(d))" />
         </div>

@@ -240,3 +240,40 @@ export function shortTitle(event: Pick<EventView, 'kind' | 'title' | 'slots'>): 
     .map(slotName)
     .join(' – ');
 }
+
+export type PlanningViewMode = 'week' | 'month' | 'list';
+export type PlanningKeyAction = { shift: -1 | 1 } | { today: true } | { mode: PlanningViewMode };
+
+const MODE_KEYS: Readonly<Record<string, PlanningViewMode>> = { s: 'week', m: 'month', l: 'list' };
+
+/**
+ * Planning shortcut for a key press (PRE-15): `←` / `→` previous / next period and `T` today (week and
+ * month only, the list has no period), `S` / `M` / `L` the view. Keys with Ctrl, Cmd or Alt stay the
+ * browser's. The caller ignores keys typed in a field or while a window is open.
+ */
+export function planningKeyAction(
+  e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+  mode: PlanningViewMode,
+): PlanningKeyAction | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  const view = MODE_KEYS[e.key.toLowerCase()];
+  if (view) return { mode: view };
+  if (mode === 'list') return null;
+  if (e.key === 'ArrowLeft') return { shift: -1 };
+  if (e.key === 'ArrowRight') return { shift: 1 };
+  if (e.key.toLowerCase() === 't') return { today: true };
+  return null;
+}
+
+/** Minimum horizontal distance of a swipe (px), and how much more horizontal than vertical it must be. */
+const SWIPE_MIN_PX = 50;
+const SWIPE_RATIO = 1.5;
+
+/**
+ * Period step of a finished touch on the week or month grid (PRE-15): a clearly horizontal swipe moves
+ * it (to the left: next), a short touch or a mostly vertical one (scrolling the page) does nothing.
+ */
+export function swipeStep(dx: number, dy: number): -1 | 1 | null {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < SWIPE_RATIO * Math.abs(dy)) return null;
+  return dx < 0 ? 1 : -1;
+}

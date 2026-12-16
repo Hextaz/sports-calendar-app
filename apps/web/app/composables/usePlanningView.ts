@@ -1,4 +1,6 @@
-export type PlanningMode = 'week' | 'month' | 'list';
+import type { PlanningViewMode } from '@sc/shared';
+
+export type PlanningMode = PlanningViewMode;
 
 const MODE_KEY = 'sc:planning-view:v1';
 const HIDDEN_KEY = 'sc:hidden-rules:v1';

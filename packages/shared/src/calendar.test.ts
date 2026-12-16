@@ -13,6 +13,8 @@ import {
   visibleMatches,
   rollingDays,
   defaultMonthDay,
+  planningKeyAction,
+  swipeStep,
   weekDays,
   type DaySegment,
 } from './calendar.ts';
@@ -283,5 +285,46 @@ describe('shortTitle', () => {
   });
   it('keeps the title of a race or a session', () => {
     expect(shortTitle(ev({ kind: 'race', title: 'Sprint 7,5 km', slots: [] }))).toBe('Sprint 7,5 km');
+  });
+});
+
+describe('PRE-15: keyboard and swipe navigation (#34)', () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({
+    key: k,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...mods,
+  });
+
+  it('PRE-15: arrows move the week or month, T goes to today, S / M / L choose the view (any case)', () => {
+    expect(planningKeyAction(key('ArrowLeft'), 'week')).toEqual({ shift: -1 });
+    expect(planningKeyAction(key('ArrowRight'), 'month')).toEqual({ shift: 1 });
+    expect(planningKeyAction(key('t'), 'week')).toEqual({ today: true });
+    expect(planningKeyAction(key('T'), 'month')).toEqual({ today: true });
+    expect(planningKeyAction(key('s'), 'list')).toEqual({ mode: 'week' });
+    expect(planningKeyAction(key('M'), 'week')).toEqual({ mode: 'month' });
+    expect(planningKeyAction(key('l'), 'month')).toEqual({ mode: 'list' });
+  });
+
+  it('PRE-15: the list has no period: arrows and T do nothing there', () => {
+    expect(planningKeyAction(key('ArrowLeft'), 'list')).toBeNull();
+    expect(planningKeyAction(key('t'), 'list')).toBeNull();
+  });
+
+  it('PRE-15: keys with Ctrl, Cmd or Alt are left to the browser, other keys are ignored', () => {
+    expect(planningKeyAction(key('ArrowLeft', { altKey: true }), 'week')).toBeNull(); // history back
+    expect(planningKeyAction(key('l', { ctrlKey: true }), 'week')).toBeNull(); // address bar
+    expect(planningKeyAction(key('t', { metaKey: true }), 'week')).toBeNull(); // new tab
+    expect(planningKeyAction(key('ArrowUp'), 'week')).toBeNull();
+    expect(planningKeyAction(key('x'), 'week')).toBeNull();
+  });
+
+  it('PRE-15: a horizontal swipe moves the period (left = next), a vertical scroll or a short touch does not', () => {
+    expect(swipeStep(-80, 10)).toBe(1);
+    expect(swipeStep(80, -10)).toBe(-1);
+    expect(swipeStep(-30, 0)).toBeNull(); // too short: a tap or a hesitation
+    expect(swipeStep(-80, 70)).toBeNull(); // diagonal: the page scrolls
+    expect(swipeStep(5, 300)).toBeNull(); // vertical scroll
   });
 });
