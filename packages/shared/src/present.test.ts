@@ -9,7 +9,9 @@ import {
   durationLabel,
   estimatedEnd,
   eventSummary,
+  countdownLabel,
   filterOnlyConfig,
+  liveAndNext,
   matchedRuleDisplays,
   participantInitials,
   phaseTag,
@@ -17,6 +19,7 @@ import {
   ruleDisplays,
   statusBadge,
   toIcsEvent,
+  updatedAgoLabel,
   type EventView,
 } from './present.ts';
 
@@ -310,5 +313,54 @@ describe('ruleLabelIsRedundant', () => {
     expect(ruleLabelIsRedundant('Ligue des champions', 'Bayern – PSG')).toBe(false);
     expect(ruleLabelIsRedundant('F1 hors essais', 'Grand Prix')).toBe(false);
     expect(ruleLabelIsRedundant('', 'Bayern – PSG')).toBe(false);
+  });
+});
+
+describe('PRE-16: « En direct » and « À suivre » (#32)', () => {
+  const now = Date.parse('2026-12-11T20:00:00Z');
+  const at = (id: string, startAt: string, over: Partial<EventView> = {}): EventView => ({ ...match, id, startAt, status: 'scheduled', ...over });
+
+  it('PRE-16: live matches first, then the next timed match within 24 h', () => {
+    const live = at('live', '2026-12-11T19:00:00Z', { status: 'live' });
+    const soon = at('soon', '2026-12-11T22:10:00Z');
+    const later = at('later', '2026-12-12T08:00:00Z');
+    expect(liveAndNext([later, soon, live], now)).toEqual({ live: [live], next: soon });
+  });
+
+  it('PRE-16: an unknown time, a cancelled, postponed or finished match, or one past 24 h is never « À suivre »', () => {
+    const events = [
+      at('tbd', '2026-12-12T00:00:00Z', { timeTbd: true }),
+      at('cancelled', '2026-12-11T21:00:00Z', { status: 'cancelled' }),
+      at('postponed', '2026-12-11T21:00:00Z', { status: 'postponed' }),
+      at('finished', '2026-12-11T21:00:00Z', { status: 'finished' }),
+      at('started', '2026-12-11T19:59:00Z'),
+      at('far', '2026-12-12T20:00:01Z'),
+    ];
+    expect(liveAndNext(events, now)).toEqual({ live: [], next: null });
+  });
+
+  it('PRE-16: a tentative match (teams to confirm) can be « À suivre »', () => {
+    const t = at('t', '2026-12-11T21:00:00Z', { status: 'tentative' });
+    expect(liveAndNext([t], now).next).toBe(t);
+  });
+
+  it('PRE-16: countdown in hours and minutes', () => {
+    expect(countdownLabel(Date.parse('2026-12-11T22:10:00Z'), now)).toBe('dans 2 h 10');
+    expect(countdownLabel(Date.parse('2026-12-11T22:00:00Z'), now)).toBe('dans 2 h');
+    expect(countdownLabel(Date.parse('2026-12-11T20:45:30Z'), now)).toBe('dans 45 min');
+    expect(countdownLabel(Date.parse('2026-12-11T20:00:20Z'), now)).toBe('dans moins d’une minute');
+  });
+});
+
+describe('PRE-17: data freshness (#35)', () => {
+  const now = Date.parse('2026-12-11T20:00:00Z');
+  it('PRE-17: « à l’instant », minutes, then hours', () => {
+    expect(updatedAgoLabel(now - 20_000, now)).toBe('Mis à jour à l’instant');
+    expect(updatedAgoLabel(now - 3 * 60_000, now)).toBe('Mis à jour il y a 3 min');
+    expect(updatedAgoLabel(now - 2 * 3_600_000 - 60_000, now)).toBe('Mis à jour il y a 2 h');
+  });
+
+  it('PRE-17: a load time in the future (clock changed meanwhile) reads « à l’instant », never negative', () => {
+    expect(updatedAgoLabel(now + 5 * 60_000, now)).toBe('Mis à jour à l’instant');
   });
 });

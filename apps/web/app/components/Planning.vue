@@ -11,6 +11,8 @@ import {
   rollingDays,
   splitAtMidnight,
   swipeStep,
+  liveAndNext,
+  updatedAgoLabel,
   visibleMatches,
   type CalendarViewConfig,
   type EventView,
@@ -19,8 +21,11 @@ import {
 /**
  * `slug`: the calendar shown, keys the rules unchecked in the legend on this device.
  * `editable`: the user's own programme, whose rules the match detail can open in the editor.
+ * `sidebarFilters`: the left column (computer) already checks and unchecks the rules: the legend is
+ * then shown on a phone only, one way to hide a rule per screen size (#30, PRE-18).
+ * Slot `toolbar-start`: placed before the navigation (the programme's name on the home page, #30).
  */
-const props = defineProps<{ config: CalendarViewConfig; slug: string; editable?: boolean }>();
+const props = defineProps<{ config: CalendarViewConfig; slug: string; editable?: boolean; sidebarFilters?: boolean }>();
 
 const { openEdit } = usePanels();
 provideEventDetail({
@@ -73,15 +78,65 @@ const { data, status, error, refresh } = useFetch<EventView[]>('/api/events', {
   server: false,
 });
 
+/** When the planning's data last arrived (#35, PRE-17): « Mis à jour il y a 3 min ». */
+const loadedAt = ref<number | null>(null);
+watch(status, (s) => {
+  if (s === 'success') loadedAt.value = Date.now();
+});
+
+/**
+ * « En direct / À suivre » (#32, PRE-16): its own window around now, whatever period is displayed.
+ * The window moves only when asked (`highlightsAt`), not at every tick: one request a minute at most,
+ * and only while a match is live (CDN cache of 60 s).
+ */
+const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
+const highlightsAt = ref(minuteNow());
+const { data: around } = useFetch<EventView[]>('/api/events', {
+  query: computed(() => ({
+    c: c.value,
+    from: new Date(highlightsAt.value - 12 * 3_600_000).toISOString(),
+    to: new Date(highlightsAt.value + 25 * 3_600_000).toISOString(),
+  })),
+  default: () => [],
+  server: false,
+});
+
 // « now » line and « today », refreshed every minute
 const now = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)));
-onBeforeUnmount(() => clearInterval(timer));
 
 const hidden = computed(() => hiddenRules(props.slug));
 /** Clickable legend: unchecked rules hidden here only, never in the feeds. */
 const shown = computed(() => data.value.flatMap((e) => visibleMatches(e, hidden.value) ?? []));
+/** Hidden rules are left out of the banner too (PRE-07). */
+const highlights = computed(() => liveAndNext(around.value.flatMap((e) => visibleMatches(e, hidden.value) ?? []), now.value));
+
+/** Both requests again (a live match, the tab shown again after a while). */
+function reloadAll() {
+  highlightsAt.value = minuteNow();
+  void refresh();
+}
+function tick() {
+  now.value = Date.now();
+  const next = highlights.value.next;
+  // while a match is live its status moves: reload each minute; the next match starting: reload once
+  if (highlights.value.live.length || (next && Date.parse(next.startAt) <= now.value)) reloadAll();
+}
+/** Back on the tab after more than a minute: the data may be old (PWA left open, #35). */
+function onVisibility() {
+  if (document.visibilityState !== 'visible') return;
+  now.value = Date.now();
+  if (loadedAt.value === null || now.value - loadedAt.value > 60_000) reloadAll();
+}
+onMounted(() => {
+  timer = setInterval(tick, 60_000);
+  document.addEventListener('visibilitychange', onVisibility);
+});
+onBeforeUnmount(() => {
+  clearInterval(timer);
+  document.removeEventListener('visibilitychange', onVisibility);
+});
+const freshness = computed(() => (loadedAt.value === null ? '' : updatedAgoLabel(loadedAt.value, now.value)));
 
 const gridSet = computed(() => new Set(gridDays.value));
 /** Events of the displayed week or month (the query asked one more day on each side). */
@@ -177,6 +232,7 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
   <div ref="root" class="flex flex-col gap-3">
     <!-- Toolbar: navigation (week / month) or list actions -->
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <slot name="toolbar-start" />
       <!-- the title is never cut on a computer: the legend goes to the next line instead -->
       <div v-if="mode === 'week' || mode === 'month'" class="flex min-w-0 items-center gap-1.5 max-md:flex-1 md:shrink-0 md:gap-2">
         <UButton
@@ -202,17 +258,22 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
         <UButton label="Aujourd'hui" color="neutral" variant="outline" title="Aujourd'hui (T)" aria-keyshortcuts="T" :disabled="isCurrent" @click="goToday" />
         <h2 class="ml-1 min-w-0 truncate text-base font-bold md:overflow-visible md:whitespace-nowrap text-highlighted tabular-nums md:text-lg" aria-live="polite">{{ title }}</h2>
       </div>
+      <span v-if="(mode === 'week' || mode === 'month') && freshness" class="text-meta text-dimmed max-md:hidden md:ml-auto">{{ freshness }}</span>
       <div v-else-if="mode === 'list'" class="flex flex-1 items-center justify-between gap-2 text-sm">
-        <span class="text-muted">{{ listEvents.length }} événement{{ listEvents.length > 1 ? 's' : '' }} sur {{ days }} jours</span>
+        <span class="min-w-0 text-muted">
+          {{ listEvents.length }} événement{{ listEvents.length > 1 ? 's' : '' }} sur {{ days }} jours
+          <span v-if="freshness" class="block text-meta text-dimmed md:inline md:before:content-['_·_']">{{ freshness }}</span>
+        </span>
         <div class="flex items-center gap-1">
           <UButton size="xs" color="neutral" variant="ghost" :icon="showPast ? 'i-lucide-eye-off' : 'i-lucide-history'" :label="showPast ? 'Masquer les résultats' : 'Résultats récents'" @click="showPast = !showPast" />
-          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" aria-label="Rafraîchir" :loading="status === 'pending'" @click="refresh()" />
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" aria-label="Rafraîchir" :loading="status === 'pending'" @click="reloadAll()" />
         </div>
       </div>
 
       <!-- Clickable legend: one scrolling row of pills on a phone (docs/design/06), wrapped on a computer -->
       <ul
         v-if="legend.length"
+        :class="{ 'md:hidden': sidebarFilters }"
         class="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] md:mx-0 md:ml-auto md:w-auto md:flex-wrap md:gap-1 md:overflow-visible md:px-0"
         aria-label="Règles affichées"
       >
@@ -232,6 +293,8 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
         </li>
       </ul>
     </div>
+
+    <PlanningHighlights :live="highlights.live" :next="highlights.next" :now="now" :displays="displays" />
 
     <UAlert v-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
     <UAlert
