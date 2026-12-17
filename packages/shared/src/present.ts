@@ -288,3 +288,43 @@ export function filterOnlyConfig(config: CalendarViewConfig): CalendarViewConfig
   const { prefixSummary: _prefixSummary, ...rest } = config;
   return { ...rest, rules: config.rules.map(({ color: _color, label: _label, ...rule }) => rule) };
 }
+
+/** How far ahead « À suivre » looks (PRE-16): past it, the banner is hidden. */
+export const NEXT_HORIZON_MS = 24 * 3_600_000;
+
+/**
+ * Banner above the planning (#32, PRE-16): matches in progress (`live`), then the next match with a
+ * known time that starts within 24 h (`scheduled` or `tentative`). `events`: already filtered by the
+ * rules shown (PRE-07), in any order. Nothing to show: `{ live: [], next: null }`.
+ */
+export function liveAndNext(events: readonly EventView[], now: number): { live: EventView[]; next: EventView | null } {
+  const byStart = [...events].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+  const live = byStart.filter((e) => e.status === 'live');
+  const next =
+    byStart.find((e) => {
+      const start = Date.parse(e.startAt);
+      return !e.timeTbd && (e.status === 'scheduled' || e.status === 'tentative') && start > now && start - now <= NEXT_HORIZON_MS;
+    }) ?? null;
+  return { live, next };
+}
+
+/** « dans 2 h 10 », « dans 45 min » (PRE-16). */
+export function countdownLabel(start: number, now: number): string {
+  const minutes = Math.floor((start - now) / 60_000);
+  if (minutes < 1) return 'dans moins d’une minute';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `dans ${m} min`;
+  return m ? `dans ${h} h ${String(m).padStart(2, '0')}` : `dans ${h} h`;
+}
+
+/**
+ * « Mis à jour il y a 3 min » (#35, PRE-17). Both times come from this device's clock, so a wrong
+ * clock does not matter; one changed meanwhile (load time in the future) reads « à l'instant ».
+ */
+export function updatedAgoLabel(loadedAt: number, now: number): string {
+  const minutes = Math.floor((now - loadedAt) / 60_000);
+  if (minutes < 1) return 'Mis à jour à l’instant';
+  if (minutes < 60) return `Mis à jour il y a ${minutes} min`;
+  return `Mis à jour il y a ${Math.floor(minutes / 60)} h`;
+}
