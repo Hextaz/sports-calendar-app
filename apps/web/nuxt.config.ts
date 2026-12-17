@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { markServedFromCache, offlineDataRoute, offlinePageRoute } from '@sc/shared';
+
 const publicReadCache = { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' };
 
 export default defineNuxtConfig({
@@ -22,6 +24,13 @@ export default defineNuxtConfig({
   // Light theme only in v1 (docs/design/README.md). Inter is bundled through
   // @fontsource/inter (main.css): no third-party font download at build or run time.
   ui: { fonts: false, colorMode: false },
+  // Icons used by the app are bundled with it: offline, a component rendered in the browser cannot fetch
+  // them from /api/_nuxt_icon (#35, PRE-19).
+  icon: { clientBundle: { scan: true } },
+
+  // The session is loaded by the browser (/api/_auth/session, never cached): the HTML of a page holds
+  // no account data, so the service worker can keep it for offline use (#35, PRE-19).
+  auth: { loadStrategy: 'client-only' },
 
   runtimeConfig: {
     databaseUrl: '',
@@ -66,12 +75,30 @@ export default defineNuxtConfig({
     workbox: {
       navigateFallback: null,
       globPatterns: ['**/*.{js,css,svg,png,ico,woff2}'],
-      navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/ics\//],
+      // Offline planning after a first visit (#35, PRE-19). The predicates live in @sc/shared/offline.ts
+      // (tested): only public data and pages, never /api/me, /api/views, /api/_auth, /auth/ or /ics/.
       runtimeCaching: [
         {
-          urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/events') || url.pathname.startsWith('/api/catalog'),
+          urlPattern: offlineDataRoute,
           handler: 'NetworkFirst',
-          options: { cacheName: 'api-read', networkTimeoutSeconds: 4, expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 } },
+          options: {
+            cacheName: 'api-read',
+            networkTimeoutSeconds: 4,
+            cacheableResponse: { statuses: [200] },
+            expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 },
+            plugins: [markServedFromCache],
+          },
+        },
+        {
+          urlPattern: offlinePageRoute,
+          handler: 'NetworkFirst',
+          options: {
+            cacheName: 'pages',
+            networkTimeoutSeconds: 3,
+            cacheableResponse: { statuses: [200] },
+            matchOptions: { ignoreSearch: true },
+            expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 7 },
+          },
         },
       ],
     },
