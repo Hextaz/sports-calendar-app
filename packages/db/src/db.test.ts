@@ -3,7 +3,7 @@ import { CalendarViewConfigSchema } from '@sc/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, DbHandle } from './client.ts';
-import { findEvents } from './queries/events.ts';
+import { findEventById, findEvents } from './queries/events.ts';
 import { listOrganizations, listSeries, searchParticipants } from './queries/catalog.ts';
 import { events } from './schema.ts';
 import { createTestDb } from './testing.ts';
@@ -224,6 +224,18 @@ describe('upsertEvents', () => {
 
     await db.update(events).set({ lastSeenAt: tenDaysAgo }).where(eq(events.externalId, 'session-off'));
     expect(await purgeCancelled(db, 7)).toBe(1);
+  });
+});
+
+describe('findEventById (one match added to a calendar, ICS-14)', () => {
+  it('ICS-14: returns the same event as the feeds, without rule, scores hidden', async () => {
+    const [inFeed] = await findEvents(db, cfg({ rules: [{ id: 'rlcs', series: ['rl-rlcs'], includeTbd: false }] }), window());
+    const one = await findEventById(db, inFeed!.id);
+    expect(one).toEqual({ ...inFeed, matchedRuleIds: [], slots: inFeed!.slots.map((s) => ({ ...s, score: null })) });
+  });
+
+  it('ICS-14: an unknown id gives null (404), never another event', async () => {
+    expect(await findEventById(db, '00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 });
 

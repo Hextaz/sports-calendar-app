@@ -23,6 +23,10 @@ const badge = computed(() => statusBadgeProps(props.event));
 
 const brokenLogos = reactive(new Set<string>());
 
+/** Only this match in the user's calendar (#33): useless once it is over or cancelled. Same UID as the feeds (ICS-14). */
+const canAdd = computed(() => props.event.status !== 'finished' && props.event.status !== 'cancelled');
+const icsHref = computed(() => `/ics/event/${props.event.id}.ics`);
+
 function viewRule() {
   const first = props.rules[0];
   if (!first || !ctx.viewRule) return;
@@ -114,6 +118,19 @@ function viewRule() {
     </dl>
 
     <!-- Actions -->
+    <div v-if="canAdd" class="px-4 pb-2">
+      <UButton
+        :to="icsHref"
+        external
+        download
+        color="neutral"
+        variant="ghost"
+        size="lg"
+        block
+        icon="i-lucide-calendar-plus"
+        label="Ajouter ce match à mon agenda"
+      />
+    </div>
     <div v-if="event.url || (ctx.viewRule && rules.length)" class="flex gap-2 px-4 pb-4">
       <UButton
         v-if="event.url"

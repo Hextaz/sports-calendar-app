@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { describeRule, describeRuleKind, filterOnlyConfig, overlapCount, ruleColor, ruleFeedEvents, ruleFeedName, type CalendarViewConfig, type EventView } from '@sc/shared';
+import {
+  describeRule,
+  describeRuleKind,
+  filterOnlyConfig,
+  overlapCount,
+  parseCalendarClient,
+  ruleColor,
+  ruleFeedEvents,
+  ruleFeedName,
+  subscribeAction,
+  type CalendarClient,
+  type CalendarViewConfig,
+  type EventView,
+} from '@sc/shared';
 
 const open = defineModel<boolean>('open', { default: false });
 const props = defineProps<{ slug: string; name: string; config: CalendarViewConfig }>();
 
 type Mode = 'rules' | 'combined';
-type Client = 'google' | 'apple' | 'outlook';
 
 const { urls, ruleUrls } = useCalendars();
 const toast = useToast();
@@ -14,7 +26,28 @@ const names = computed(() => ({ disciplines: Object.fromEntries((disciplines.val
 
 // one feed per rule is recommended: calendar apps apply a single colour per subscription
 const mode = ref<Mode>('rules');
-const client = ref<Client>('google');
+
+/**
+ * Step 1 « Quel agenda utilises-tu ? », step 2 the feeds with one button each for that app (#31).
+ * The choice stays on this device; unknown or unreadable storage asks again.
+ */
+const CLIENT_KEY = 'sc:calendar-client:v1';
+const client = ref<CalendarClient | null>(null);
+onMounted(() => {
+  try {
+    client.value = parseCalendarClient(localStorage.getItem(CLIENT_KEY));
+  } catch {
+    // storage blocked: asked at each visit
+  }
+});
+function chooseClient(c: CalendarClient) {
+  client.value = c;
+  try {
+    localStorage.setItem(CLIENT_KEY, c);
+  } catch {
+    // kept for this visit only
+  }
+}
 const combined = computed(() => urls(props.slug, props.name));
 
 // first occurrence of a duplicated id wins, as in the feed itself (FLT-13)
@@ -57,10 +90,6 @@ const overlapExample = computed(() => {
   return labels.length > 1 ? labels.join(' et ') : null;
 });
 
-function linkFor(links: { google: string; webcal: string; outlook: string }, target: Client): string {
-  return target === 'google' ? links.google : target === 'outlook' ? links.outlook : links.webcal;
-}
-
 async function copy(value: string, what: string) {
   try {
     await navigator.clipboard.writeText(value);
@@ -70,11 +99,29 @@ async function copy(value: string, what: string) {
   }
 }
 
-const clients: { value: Client; label: string; icon: string }[] = [
-  { value: 'google', label: 'Google Agenda', icon: 'i-simple-icons-googlecalendar' },
-  { value: 'apple', label: 'Apple Calendrier', icon: 'i-simple-icons-apple' },
-  { value: 'outlook', label: 'Outlook', icon: 'i-lucide-mail' },
+const clients: { value: CalendarClient; label: string; icon: string; help: string }[] = [
+  { value: 'google', label: 'Google Agenda', icon: 'i-simple-icons-googlecalendar', help: 'Android, ordinateur' },
+  { value: 'apple', label: 'Apple Calendrier', icon: 'i-simple-icons-apple', help: 'iPhone, iPad, Mac' },
+  { value: 'outlook', label: 'Outlook', icon: 'i-lucide-mail', help: 'Outlook.com, Microsoft 365' },
+  { value: 'other', label: 'Autre agenda', icon: 'i-lucide-link', help: 'Copier le lien' },
 ];
+const clientLabel = computed(() => clients.find((c) => c.value === client.value)?.label ?? '');
+
+/** What happens after the click, for the chosen app (Google: one subscription per feed, slow refresh). */
+const CLIENT_HELP: Record<CalendarClient, string> = {
+  google:
+    "Chaque bouton ouvre Google Agenda dans le navigateur pour ajouter ce flux ; il apparaît ensuite aussi dans l'appli. Google rafraîchit un abonnement toutes les 8 à 24 h environ : un horaire changé peut mettre du temps à apparaître.",
+  apple: "Chaque bouton ouvre Calendrier, qui propose de s'abonner à ce flux. Les changements d'horaire arrivent tout seuls.",
+  outlook: 'Chaque bouton ouvre Outlook sur le web pour ajouter ce flux ; il apparaît ensuite dans toutes tes applis Outlook.',
+  other: "Colle le lien dans ton agenda, à l'option « Ajouter un calendrier par URL » ou « S'abonner » : il se met à jour tout seul.",
+};
+
+/** Feeds offered with their single button: one per rule, or the whole programme. No rule: no feed. */
+const feeds = computed(() => {
+  if (!rules.value.length) return [];
+  const list = mode.value === 'combined' ? [{ id: '', label: 'Tout mon programme', kind: '', color: null, links: combined.value }] : rules.value;
+  return list.map((f) => ({ ...f, action: subscribeAction(client.value ?? 'other', f.links) }));
+});
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n > 1 ? 's' : ''}`;
@@ -85,48 +132,99 @@ function plural(n: number, word: string) {
   <UModal v-model:open="open" title="Ajouter à mon agenda" description="Le flux se met à jour tout seul : horaires, reports, annulations.">
     <template #body>
       <div class="flex flex-col gap-4">
-        <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type d'abonnement">
-          <button
-            v-for="m in [
-              { value: 'rules', title: 'Un flux par règle', help: 'Garde tes couleurs dans Google, Apple, Outlook' },
-              { value: 'combined', title: 'Tout en un seul flux', help: 'Un abonnement, une seule couleur' },
-            ] as const"
-            :key="m.value"
-            type="button"
-            role="radio"
-            :aria-checked="mode === m.value"
-            class="rounded-lg border p-3 text-left transition-colors"
-            :class="mode === m.value ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-default hover:bg-elevated'"
-            @click="mode = m.value"
-          >
-            <div class="text-sm font-semibold">{{ m.title }}</div>
-            <div class="text-xs text-muted">{{ m.help }}</div>
-          </button>
-        </div>
+        <!-- Step 1: which calendar app (#31) -->
+        <fieldset v-if="!client" class="flex flex-col gap-2">
+          <legend class="mb-2 text-sm font-semibold text-highlighted">Quel agenda utilises-tu ?</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="c in clients"
+              :key="c.value"
+              type="button"
+              class="flex items-center gap-3 rounded-lg border border-default p-3 text-left transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+              @click="chooseClient(c.value)"
+            >
+              <UIcon :name="c.icon" class="size-5 shrink-0" aria-hidden="true" />
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold">{{ c.label }}</span>
+                <span class="block text-xs text-muted">{{ c.help }}</span>
+              </span>
+            </button>
+          </div>
+        </fieldset>
 
-        <template v-if="mode === 'rules'">
-          <div v-if="!rules.length" class="rounded-lg border border-dashed border-default p-4 text-center text-sm text-muted">
+        <!-- Step 2: the feeds, one button each for that app -->
+        <template v-else>
+          <div class="flex items-center justify-between gap-2 text-sm">
+            <span>Avec <strong class="text-highlighted">{{ clientLabel }}</strong></span>
+            <UButton size="xs" color="neutral" variant="link" label="Changer d'agenda" @click="client = null" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type d'abonnement">
+            <button
+              v-for="m in [
+                { value: 'rules', title: 'Un flux par règle', help: 'Garde tes couleurs dans ton agenda' },
+                { value: 'combined', title: 'Tout en un seul flux', help: 'Un abonnement, une seule couleur' },
+              ] as const"
+              :key="m.value"
+              type="button"
+              role="radio"
+              :aria-checked="mode === m.value"
+              class="rounded-lg border p-3 text-left transition-colors"
+              :class="mode === m.value ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-default hover:bg-elevated'"
+              @click="mode = m.value"
+            >
+              <div class="text-sm font-semibold">{{ m.title }}</div>
+              <div class="text-xs text-muted">{{ m.help }}</div>
+            </button>
+          </div>
+
+          <p class="text-xs text-muted">{{ CLIENT_HELP[client] }}</p>
+
+          <div v-if="!feeds.length" class="rounded-lg border border-dashed border-default p-4 text-center text-sm text-muted">
             Ce programme n'a pas encore de règle.
           </div>
           <ul v-else class="divide-y divide-default rounded-lg border border-default">
-            <li v-for="r in rules" :key="r.id" class="flex items-center gap-3 p-3">
-              <span class="size-3 shrink-0 rounded-sm" :style="{ backgroundColor: r.color }" aria-hidden="true" />
+            <li v-for="f in feeds" :key="f.id" class="flex items-center gap-3 p-3">
+              <span v-if="f.color" class="size-3 shrink-0 rounded-sm" :style="{ backgroundColor: f.color }" aria-hidden="true" />
+              <UIcon v-else name="i-lucide-layers" class="size-4 shrink-0 text-muted" aria-hidden="true" />
               <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-medium">{{ r.label }}</div>
+                <div class="truncate text-sm font-medium">{{ f.label }}</div>
                 <div class="truncate text-xs text-muted">
-                  {{ r.kind }} ·
-                  <USkeleton v-if="status === 'pending' || status === 'idle'" class="inline-block h-3 w-20 align-middle" />
-                  <template v-else-if="error">nombre indisponible</template>
-                  <template v-else>{{ plural(counts.get(r.id) ?? 0, 'événement') }} sur 30 jours</template>
+                  <template v-if="mode === 'combined'">Toutes tes règles, une seule couleur</template>
+                  <template v-else>
+                    {{ f.kind }} ·
+                    <USkeleton v-if="status === 'pending' || status === 'idle'" class="inline-block h-3 w-20 align-middle" />
+                    <template v-else-if="error">nombre indisponible</template>
+                    <template v-else>{{ plural(counts.get(f.id) ?? 0, 'événement') }} sur 30 jours</template>
+                  </template>
                 </div>
               </div>
-              <UButton icon="i-lucide-copy" color="neutral" variant="outline" size="sm" label="Copier" :aria-label="`Copier le lien de ${r.label}`" @click="copy(r.links.ics, 'Lien')" />
-              <UButton :to="linkFor(r.links, client)" target="_blank" rel="noopener" color="primary" variant="soft" size="sm" label="S'abonner" :aria-label="`S'abonner à ${r.label}`" />
+              <UButton
+                v-if="f.action.kind === 'open'"
+                :to="f.action.href"
+                target="_blank"
+                rel="noopener"
+                color="primary"
+                variant="soft"
+                size="sm"
+                :label="f.action.label"
+                :aria-label="`${f.action.label} : ${f.label}`"
+              />
+              <UButton
+                v-else
+                icon="i-lucide-copy"
+                color="primary"
+                variant="soft"
+                size="sm"
+                :label="f.action.label"
+                :aria-label="`${f.action.label} de ${f.label}`"
+                @click="copy(f.action.value, 'Lien')"
+              />
             </li>
           </ul>
 
           <UAlert
-            v-if="overlaps > 0"
+            v-if="mode === 'rules' && overlaps > 0"
             color="warning"
             variant="subtle"
             icon="i-lucide-circle-alert"
@@ -135,58 +233,12 @@ function plural(n: number, word: string) {
           />
         </template>
 
-        <UFormField v-else label="Lien d'abonnement (.ics)" help="À coller dans n'importe quel agenda : « Ajouter un calendrier par URL ».">
-          <div class="flex gap-2">
-            <UInput :model-value="combined.ics" readonly class="flex-1" />
-            <UButton icon="i-lucide-copy" color="neutral" variant="outline" aria-label="Copier" @click="copy(combined.ics, 'Lien')" />
-          </div>
-        </UFormField>
-
-        <div>
-          <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            {{ mode === 'rules' ? "S'abonner avec" : 'Ouvrir directement dans' }}
-          </div>
-          <div class="grid gap-2 sm:grid-cols-3">
-            <template v-if="mode === 'rules'">
-              <UButton
-                v-for="c in clients"
-                :key="c.value"
-                :icon="c.icon"
-                color="neutral"
-                :variant="client === c.value ? 'soft' : 'outline'"
-                :aria-pressed="client === c.value"
-                block
-                :label="c.label"
-                @click="client = c.value"
-              />
-            </template>
-            <template v-else>
-              <UButton
-                v-for="c in clients"
-                :key="c.value"
-                :to="linkFor(combined, c.value)"
-                target="_blank"
-                rel="noopener"
-                :icon="c.icon"
-                color="neutral"
-                variant="outline"
-                block
-                :label="c.label"
-              />
-            </template>
-          </div>
-        </div>
-
         <UFormField label="Partager le programme" help="Les autres peuvent le voir et le copier dans leurs calendriers.">
           <div class="flex gap-2">
             <UInput :model-value="combined.share" readonly size="sm" class="flex-1" />
             <UButton icon="i-lucide-copy" color="neutral" variant="outline" size="sm" aria-label="Copier le lien de partage" @click="copy(combined.share, 'Lien de partage')" />
           </div>
         </UFormField>
-
-        <p class="text-xs text-muted">
-          Google Agenda rafraîchit un abonnement toutes les 8 à 24 h environ : un horaire changé peut mettre du temps à apparaître. L'appli reste la référence.
-        </p>
 
         <!-- extra content of the page that opens it (« Anciens flux » on the home page) -->
         <slot />
