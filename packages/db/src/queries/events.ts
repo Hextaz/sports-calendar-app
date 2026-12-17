@@ -132,6 +132,16 @@ function rowsOf<T>(res: unknown): T[] {
   return (Array.isArray(res) ? res : (res as { rows: T[] }).rows) as T[];
 }
 
+/** Columns of an `EventRow` (without `matched_rule_ids`), shared by findEvents and findEventById. */
+const EVENT_COLUMNS = sql.raw(`e.id, d.slug as discipline, s.slug as series_slug, s.name as series_name,
+           c.source || ':' || c.external_id as competition_ref, c.name as competition_name, c.season as competition_season,
+           e.kind, e.title, e.status, e.start_at, e.end_at, e.time_tbd, e.tags, e.streams, e.url, e.venue,
+           e.ics_sequence, e.updated_at`);
+const EVENT_JOINS = sql.raw(`from events e
+    join disciplines d on d.id = e.discipline_id
+    join series s on s.id = e.series_id
+    join competitions c on c.id = e.competition_id`);
+
 export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindEventsOptions): Promise<EventView[]> {
   const limit = Math.min(opts.limit ?? 2000, 5000);
   const statusFilter = opts.includeCancelled ? sql`true` : sql`e.status <> 'cancelled'`;
@@ -145,14 +155,8 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
   }
 
   const res = await db.execute(sql`
-    select e.id, d.slug as discipline, s.slug as series_slug, s.name as series_name,
-           c.source || ':' || c.external_id as competition_ref, c.name as competition_name, c.season as competition_season,
-           e.kind, e.title, e.status, e.start_at, e.end_at, e.time_tbd, e.tags, e.streams, e.url, e.venue,
-           e.ics_sequence, e.updated_at, ${matchedRulesSql(config)} as matched_rule_ids
-    from events e
-    join disciplines d on d.id = e.discipline_id
-    join series s on s.id = e.series_id
-    join competitions c on c.id = e.competition_id
+    select ${EVENT_COLUMNS}, ${matchedRulesSql(config)} as matched_rule_ids
+    ${EVENT_JOINS}
     where e.kind <> 'container'
       and e.start_at >= ${opts.from.toISOString()}::timestamptz
       and e.start_at < ${opts.to.toISOString()}::timestamptz
@@ -161,7 +165,28 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
     order by e.start_at asc, e.id asc
     limit ${limit}
   `);
-  const rows = rowsOf<EventRow>(res);
+  const views = await hydrate(db, rowsOf<EventRow>(res));
+  return config.antiSpoiler ? views.map(applyAntiSpoiler) : views;
+}
+
+/**
+ * One event, outside any programme (#33: « Ajouter à mon agenda » from the match detail, ICS-14):
+ * cancelled ones included (STATUS:CANCELLED removes an added copy), containers excluded, no rule
+ * matched, scores always hidden (the .ics shows none, the app decides elsewhere). `null` if unknown.
+ * `id` must be a UUID (validated by the caller): the cast would fail otherwise.
+ */
+export async function findEventById(db: Db, id: string): Promise<EventView | null> {
+  const res = await db.execute(sql`
+    select ${EVENT_COLUMNS}, array[]::text[] as matched_rule_ids
+    ${EVENT_JOINS}
+    where e.id = ${id}::uuid and e.kind <> 'container'
+  `);
+  const [view] = await hydrate(db, rowsOf<EventRow>(res));
+  return view ? applyAntiSpoiler(view) : null;
+}
+
+/** Event rows completed with their participants, in the order given. */
+async function hydrate(db: Db, rows: EventRow[]): Promise<EventView[]> {
   if (!rows.length) return [];
 
   const slotRes = await db.execute(sql`
@@ -195,7 +220,7 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
     slotsByEvent.set(s.event_id, list);
   }
 
-  const views = rows.map<EventView>((r) => ({
+  return rows.map<EventView>((r) => ({
     id: r.id,
     discipline: r.discipline,
     series: { slug: r.series_slug, name: r.series_name },
@@ -215,6 +240,4 @@ export async function findEvents(db: Db, config: CalendarViewConfig, opts: FindE
     icsSequence: Number(r.ics_sequence),
     updatedAt: iso(r.updated_at),
   }));
-
-  return config.antiSpoiler ? views.map(applyAntiSpoiler) : views;
 }

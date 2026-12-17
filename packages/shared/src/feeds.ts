@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { CalendarViewConfig, FilterRule } from './contracts/filters.ts';
 import { ruleColor } from './palette.ts';
-import type { IcsEvent } from './ics/generate.ts';
-import { describeRule, toIcsEvent, type EventView, type RuleNames } from './present.ts';
+import type { IcsCalendar, IcsEvent } from './ics/generate.ts';
+import { describeRule, eventSummary, toIcsEvent, type EventView, type RuleNames } from './present.ts';
 
 /**
  * One .ics feed per rule (#9): calendar apps apply a single colour per subscription,
@@ -107,4 +107,38 @@ export function feedIcsEvents(events: readonly EventView[], domain: string, targ
   return events.map((e) =>
     toIcsEvent(e, domain, { summaryPrefix: target.kind === 'combined' ? combinedSummaryPrefix(e, target.config, names) : undefined }),
   );
+}
+
+/**
+ * .ics of a single event (#33, ICS-14), downloaded from the match detail. Same VEVENT and UID as in
+ * the feeds, so a calendar that also subscribes merges the two instead of showing the match twice.
+ * No refresh interval: it is imported once, not subscribed to.
+ */
+export function singleEventCalendar(event: EventView, domain: string, appName: string): IcsCalendar {
+  return {
+    name: eventSummary(event),
+    description: `Ajouté depuis ${appName}`,
+    prodId: `-//${domain}//sports-calendar//FR`,
+    events: [toIcsEvent(event, domain)],
+  };
+}
+
+/** Calendar app chosen in the subscription window (#31), « other » = copy the link. */
+export const CALENDAR_CLIENTS = ['google', 'apple', 'outlook', 'other'] as const;
+export type CalendarClient = (typeof CALENDAR_CLIENTS)[number];
+
+/** Stored choice of calendar app, `null` when missing or unknown (asked again). */
+export function parseCalendarClient(raw: string | null): CalendarClient | null {
+  return CALENDAR_CLIENTS.find((c) => c === raw) ?? null;
+}
+
+const CLIENT_NAMES: Record<Exclude<CalendarClient, 'other'>, string> = { google: 'Google Agenda', apple: 'Apple Calendrier', outlook: 'Outlook' };
+
+export type SubscribeAction = { kind: 'open'; href: string; label: string } | { kind: 'copy'; value: string; label: string };
+
+/** The single button of a feed in the subscription window (#31): it names the calendar app it opens. */
+export function subscribeAction(client: CalendarClient, links: { ics: string; webcal: string; google: string; outlook: string }): SubscribeAction {
+  if (client === 'other') return { kind: 'copy', value: links.ics, label: 'Copier le lien' };
+  const href = client === 'google' ? links.google : client === 'outlook' ? links.outlook : links.webcal;
+  return { kind: 'open', href, label: `Ajouter à ${CLIENT_NAMES[client]}` };
 }

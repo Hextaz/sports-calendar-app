@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterRule } from './contracts/filters.ts';
-import { combinedSummaryPrefix, feedIcsEvents, overlapCount, parseRuleFeedFile, resolveRuleFeed, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
+import { combinedSummaryPrefix, feedIcsEvents, parseCalendarClient, singleEventCalendar, subscribeAction, overlapCount, parseRuleFeedFile, resolveRuleFeed, ruleFeedEvents, ruleFeedFile, ruleFeedName } from './feeds.ts';
 import { generateIcs } from './ics/generate.ts';
 import { toIcsEvent, type EventView } from './present.ts';
 
@@ -188,5 +188,43 @@ describe('feedIcsEvents (#14)', () => {
   it('ICS-12: the combined feed of a programme that did not opt in keeps its titles', () => {
     const legacy = feedIcsEvents(events, 'example.test', { kind: 'combined', config: { rules: config.rules } }, names);
     expect(legacy).toEqual(events.map((e) => toIcsEvent(e, 'example.test')));
+  });
+});
+
+describe('singleEventCalendar (#33, ICS-14)', () => {
+  it('ICS-14: one VEVENT with the UID of the feeds, so the calendar merges instead of duplicating', () => {
+    const e = ev('11111111-1111-4111-8111-111111111111', ['a']);
+    const cal = singleEventCalendar(e, 'cal.example', 'Sports Calendar');
+    expect(cal.events).toEqual([toIcsEvent(e, 'cal.example')]);
+    expect(cal.events[0]!.uid).toBe(feedIcsEvents([e], 'cal.example', { kind: 'rule' }, { disciplines: {} })[0]!.uid);
+    expect(cal.refreshIntervalMinutes).toBeUndefined(); // an import, not a subscription
+    const ics = generateIcs(cal);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain('UID:11111111-1111-4111-8111-111111111111@cal.example');
+  });
+
+  it('ICS-14: a cancelled event stays CANCELLED, so an already added copy is removed', () => {
+    const e = { ...ev('22222222-2222-4222-8222-222222222222', []), status: 'cancelled' as const };
+    expect(generateIcs(singleEventCalendar(e, 'cal.example', 'Sports Calendar'))).toContain('STATUS:CANCELLED');
+  });
+});
+
+describe('subscribeAction (#31)', () => {
+  const links = { ics: 'https://x/ics/a.ics', webcal: 'webcal://x/ics/a.ics', google: 'https://g/?cid=a', outlook: 'https://o/?url=a' };
+
+  it('one button per feed, named after the chosen calendar app', () => {
+    expect(subscribeAction('google', links)).toEqual({ kind: 'open', href: links.google, label: 'Ajouter à Google Agenda' });
+    expect(subscribeAction('apple', links)).toEqual({ kind: 'open', href: links.webcal, label: 'Ajouter à Apple Calendrier' });
+    expect(subscribeAction('outlook', links)).toEqual({ kind: 'open', href: links.outlook, label: 'Ajouter à Outlook' });
+  });
+
+  it('« Autre » copies the .ics link', () => {
+    expect(subscribeAction('other', links)).toEqual({ kind: 'copy', value: links.ics, label: 'Copier le lien' });
+  });
+
+  it('a stored choice is only trusted if it is a known calendar app', () => {
+    expect(parseCalendarClient('apple')).toBe('apple');
+    expect(parseCalendarClient('icloud')).toBeNull();
+    expect(parseCalendarClient(null)).toBeNull();
   });
 });
