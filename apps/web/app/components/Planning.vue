@@ -12,6 +12,9 @@ import {
   splitAtMidnight,
   swipeStep,
   liveAndNext,
+  OFFLINE_HEADER,
+  dataTimeFromHeaders,
+  offlineLabel,
   updatedAgoLabel,
   visibleMatches,
   type CalendarViewConfig,
@@ -72,10 +75,21 @@ const query = computed(() => ({
   c: c.value,
   ...(mode.value === 'list' ? listWindow() : fetchWindow(gridDays.value[0]!, gridDays.value[gridDays.value.length - 1]!)),
 }));
+/**
+ * Offline (#35, PRE-19): the service worker answered from its cache (network down or too slow, it marks
+ * the response) or the device says it is offline. `dataAt`: when the server produced the data shown.
+ */
+const servedFromCache = ref(false);
+const dataAt = ref<number | null>(null);
+const online = ref(navigator.onLine);
 const { data, status, error, refresh } = useFetch<EventView[]>('/api/events', {
   query,
   default: () => [],
   server: false,
+  onResponse({ response }) {
+    servedFromCache.value = response.headers.get(OFFLINE_HEADER) === '1';
+    dataAt.value = dataTimeFromHeaders(response.headers.get('date'), response.headers.get('age'));
+  },
 });
 
 /** When the planning's data last arrived (#35, PRE-17): « Mis à jour il y a 3 min ». */
@@ -128,15 +142,30 @@ function onVisibility() {
   now.value = Date.now();
   if (loadedAt.value === null || now.value - loadedAt.value > 60_000) reloadAll();
 }
+function onOnline() {
+  online.value = true;
+  reloadAll(); // back online: replace the cached data
+}
+function onOffline() {
+  online.value = false;
+}
 onMounted(() => {
   timer = setInterval(tick, 60_000);
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
 });
 onBeforeUnmount(() => {
   clearInterval(timer);
   document.removeEventListener('visibilitychange', onVisibility);
+  window.removeEventListener('online', onOnline);
+  window.removeEventListener('offline', onOffline);
 });
-const freshness = computed(() => (loadedAt.value === null ? '' : updatedAgoLabel(loadedAt.value, now.value)));
+const offline = computed(() => !online.value || servedFromCache.value);
+/** « Hors ligne — dernières données du 17 déc. à 14:32 »; nothing shown before any data arrived. */
+const offlineBanner = computed(() => (offline.value && loadedAt.value !== null ? offlineLabel(dataAt.value, now.value) : ''));
+/** « Mis à jour il y a 3 min », replaced by the offline banner (cached data are not « à l'instant »). */
+const freshness = computed(() => (loadedAt.value === null || offline.value ? '' : updatedAgoLabel(loadedAt.value, now.value)));
 
 const gridSet = computed(() => new Set(gridDays.value));
 /** Events of the displayed week or month (the query asked one more day on each side). */
@@ -296,7 +325,16 @@ const loading = computed(() => status.value === 'pending' || mode.value === null
 
     <PlanningHighlights :live="highlights.live" :next="highlights.next" :now="now" :displays="displays" />
 
-    <UAlert v-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
+    <UAlert v-if="offlineBanner && !error" color="neutral" variant="subtle" icon="i-lucide-wifi-off" :title="offlineBanner" />
+    <UAlert
+      v-if="error && offline"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-wifi-off"
+      title="Hors ligne"
+      description="Cette période n’a pas été consultée avant la coupure : ses données ne sont pas sur l’appareil."
+    />
+    <UAlert v-else-if="error" color="error" variant="subtle" title="Chargement impossible" :description="error.message" />
     <UAlert
       v-else-if="truncated"
       color="warning"
