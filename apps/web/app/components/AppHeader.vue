@@ -11,9 +11,9 @@ const toast = useToast();
 const calendar = computed(() => (route.path === '/' ? active.value : null));
 
 const VIEWS = [
-  { label: 'Semaine', value: 'week' },
-  { label: 'Mois', value: 'month' },
-  { label: 'Liste', value: 'list' },
+  { label: 'Semaine', value: 'week', key: 'S' },
+  { label: 'Mois', value: 'month', key: 'M' },
+  { label: 'Liste', value: 'list', key: 'L' },
 ] as const;
 
 async function share() {
@@ -44,6 +44,8 @@ async function share() {
             :key="v.value"
             type="button"
             :aria-pressed="mode === v.value"
+            :title="`${v.label} (${v.key})`"
+            :aria-keyshortcuts="v.key"
             class="rounded-lg px-4 py-1.5 text-sm font-medium transition-colors"
             :class="mode === v.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-highlighted'"
             @click="setMode(v.value)"

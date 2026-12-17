@@ -13,6 +13,7 @@ import {
   matchedRuleDisplays,
   participantInitials,
   phaseTag,
+  ruleLabelIsRedundant,
   ruleDisplays,
   statusBadge,
   toIcsEvent,
@@ -295,5 +296,19 @@ describe('match detail (#12)', () => {
     expect(phaseTag(['bo5', 'playoffs'])).toBe('playoffs');
     expect(phaseTag(['group_stage', 'cup'])).toBe('group_stage');
     expect(phaseTag(['league', 'bo3'])).toBeNull();
+  });
+});
+
+describe('ruleLabelIsRedundant', () => {
+  it('hides a rule name the match title already says, whatever the accents and case', () => {
+    expect(ruleLabelIsRedundant('Karmine Corp', 'Karmine Corp – Fnatic')).toBe(true);
+    expect(ruleLabelIsRedundant('Stade Francais', 'Stade Français – Toulon')).toBe(true);
+    expect(ruleLabelIsRedundant('psg', 'Marseille – PSG')).toBe(true);
+  });
+
+  it('keeps a rule name that adds something', () => {
+    expect(ruleLabelIsRedundant('Ligue des champions', 'Bayern – PSG')).toBe(false);
+    expect(ruleLabelIsRedundant('F1 hors essais', 'Grand Prix')).toBe(false);
+    expect(ruleLabelIsRedundant('', 'Bayern – PSG')).toBe(false);
   });
 });

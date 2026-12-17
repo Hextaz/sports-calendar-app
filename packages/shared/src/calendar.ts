@@ -39,6 +39,25 @@ export function weekDays(date: Date): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+/**
+ * `count` consecutive days from `first` (rolling « Semaine » view: today and the next days).
+ * Calendar days, so a DST change never shifts them (PRE-05).
+ */
+export function rollingDays(first: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => addDays(first, i));
+}
+
+/**
+ * Day selected when a month opens on a phone (PRE-13): today if it is in that month, else the first
+ * day of the month with an event (`eventDays`: day keys), else the 1st. Days of the neighbouring months
+ * shown in the grid are never chosen.
+ */
+export function defaultMonthDay(weeks: readonly string[][], month: number, today: string, eventDays: ReadonlySet<string>): string {
+  const own = weeks.flat().filter((d) => dayStart(d).getMonth() === month);
+  if (own.includes(today)) return today;
+  return own.find((d) => eventDays.has(d)) ?? own[0]!;
+}
+
 /** Weeks (Monday to Sunday) covering a month: 4 to 6 rows, at most 42 days. `month` is 0-based. */
 export function monthGrid(year: number, month: number): string[][] {
   const last = localDayKey(new Date(year, month + 1, 0));
@@ -143,6 +162,10 @@ export interface LaidOutSegment extends DaySegment {
   lane: number;
   /** Number of columns of that group. */
   lanes: number;
+  /** Group of overlapping events of the day, from 0 (PRE-14), and its span in minutes (minimum duration applied). */
+  group: number;
+  groupStart: number;
+  groupEnd: number;
 }
 
 /**
@@ -155,18 +178,23 @@ export function layoutDay<S extends DaySegment>(segments: readonly S[], minDurat
   let group: Array<S & LaidOutSegment> = [];
   let laneEnds: number[] = [];
   let groupEnd = -1;
+  let groupIndex = -1;
   const close = () => {
-    for (const s of group) s.lanes = laneEnds.length;
+    const start = group[0]?.startMin ?? 0;
+    for (const s of group) Object.assign(s, { lanes: laneEnds.length, groupStart: start, groupEnd });
     group = [];
     laneEnds = [];
   };
   for (const s of sorted) {
     const end = Math.max(s.endMin, s.startMin + minDurationMin);
-    if (s.startMin >= groupEnd) close();
+    if (s.startMin >= groupEnd) {
+      close();
+      groupIndex++;
+    }
     let lane = laneEnds.findIndex((e) => e <= s.startMin);
     if (lane === -1) lane = laneEnds.push(end) - 1;
     else laneEnds[lane] = end;
-    const laid = { ...s, lane, lanes: 1 };
+    const laid = { ...s, lane, lanes: 1, group: groupIndex, groupStart: s.startMin, groupEnd: end };
     group.push(laid);
     out.push(laid);
     groupEnd = Math.max(groupEnd, end);
@@ -211,4 +239,41 @@ export function shortTitle(event: Pick<EventView, 'kind' | 'title' | 'slots'>): 
     .sort((a, b) => a.slot - b.slot)
     .map(slotName)
     .join(' – ');
+}
+
+export type PlanningViewMode = 'week' | 'month' | 'list';
+export type PlanningKeyAction = { shift: -1 | 1 } | { today: true } | { mode: PlanningViewMode };
+
+const MODE_KEYS: Readonly<Record<string, PlanningViewMode>> = { s: 'week', m: 'month', l: 'list' };
+
+/**
+ * Planning shortcut for a key press (PRE-15): `←` / `→` previous / next period and `T` today (week and
+ * month only, the list has no period), `S` / `M` / `L` the view. Keys with Ctrl, Cmd or Alt stay the
+ * browser's. The caller ignores keys typed in a field or while a window is open.
+ */
+export function planningKeyAction(
+  e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+  mode: PlanningViewMode,
+): PlanningKeyAction | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  const view = MODE_KEYS[e.key.toLowerCase()];
+  if (view) return { mode: view };
+  if (mode === 'list') return null;
+  if (e.key === 'ArrowLeft') return { shift: -1 };
+  if (e.key === 'ArrowRight') return { shift: 1 };
+  if (e.key.toLowerCase() === 't') return { today: true };
+  return null;
+}
+
+/** Minimum horizontal distance of a swipe (px), and how much more horizontal than vertical it must be. */
+const SWIPE_MIN_PX = 50;
+const SWIPE_RATIO = 1.5;
+
+/**
+ * Period step of a finished touch on the week or month grid (PRE-15): a clearly horizontal swipe moves
+ * it (to the left: next), a short touch or a mostly vertical one (scrolling the page) does nothing.
+ */
+export function swipeStep(dx: number, dy: number): -1 | 1 | null {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < SWIPE_RATIO * Math.abs(dy)) return null;
+  return dx < 0 ? 1 : -1;
 }
