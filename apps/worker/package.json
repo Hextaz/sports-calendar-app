@@ -13,6 +13,6 @@
     "@sc/connectors": "workspace:*",
     "@sc/db": "workspace:*",
     "@sc/shared": "workspace:*",
-    "tsx": "^4.20.0"
+    "tsx": "^4.23.16"
   }
 }
