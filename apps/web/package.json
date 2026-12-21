@@ -11,20 +11,20 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.1",
-    "@iconify-json/lucide": "^1.2.165",
-    "@iconify-json/simple-icons": "^1.2.0",
-    "@nuxt/ui": "^4.13.1",
+    "@fontsource/inter": "^5.3.2",
+    "@iconify-json/lucide": "^1.2.168",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@nuxt/ui": "^4.13.3",
     "@sc/db": "workspace:*",
     "@sc/shared": "workspace:*",
     "@vite-pwa/nuxt": "^2.0.5",
     "nuxt": "^4.7.1",
-    "nuxt-auth-utils": "^0.6.2",
+    "nuxt-auth-utils": "^0.6.5",
     "tailwindcss": "^4.3.5",
-    "vue": "^3.5.0",
+    "vue": "^3.5.48",
     "zod": "^4.1.0"
   },
   "devDependencies": {
-    "vue-tsc": "^3.0.0"
+    "vue-tsc": "^3.4.3"
   }
 }
